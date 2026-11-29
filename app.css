@@ -666,3 +666,17 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-x { border: none; background: transparent; color: var(--maroon); font-size: 18px; font-weight: 800; cursor: pointer; }
 .kp-mtab .c-sp.h { color: #B2385F; }
 .kp-mtab .c-sp.s { color: #2F7FAA; }
+/* 乾燥機の予定：写真からNIDを読む（2026-11-29） */
+.kp-photo { margin-top: 8px; border: 2px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--burn2); background: var(--paper); }
+.kp-photo.over { border-color: var(--plus); background: #E4F0E2; }
+.kp-photo.busy { border-style: solid; border-color: var(--burn2); }
+.kp-dlg label.kp-pick { display: inline; font-size: 13px; color: var(--plus); font-weight: 800; text-decoration: underline; cursor: pointer; margin: 0; }
+.kp-pstat { display: block; margin-top: 4px; font-weight: 800; color: var(--plus); }
+.kp-pstat:empty { display: none; }
+.kp-memo { margin: 6px 2px 0; font-size: 12px; color: var(--burn2); }
+.kp-memo:empty { display: none; }
+.kp-red { color: var(--maroon); }
+.kp-mtab td.kp-doubt { color: var(--maroon); }
+.kp-mtab td.kp-doubt input { width: 9.5em; padding: 2px 4px; font-size: 13px; font-weight: 800; color: var(--maroon); border: 2px solid var(--maroon); border-radius: 4px; }
+.kp-ok { margin-left: 4px; border: 1px solid var(--maroon); background: #fff; color: var(--maroon); border-radius: 4px; font-size: 11px; font-weight: 800; padding: 1px 5px; cursor: pointer; }
+.kp-cam { font-style: normal; font-size: 11px; }

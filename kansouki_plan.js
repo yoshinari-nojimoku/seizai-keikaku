@@ -115,6 +115,9 @@ function kpDialog() {
       <label>中身（NID）　<span class="kp-sum" id="kp-sum"></span></label>
       <div class="kp-nidin"><textarea id="kp-nidtext" placeholder="NIDを貼る・打つ（改行・空白・カンマ区切り。A26-1029-303 でも A261029303 でも可）"></textarea>
         <button type="button" class="dbtn primary" id="kp-nidadd">足す</button></div>
+      <div class="kp-photo" id="kp-photo"><b>📷 報告の写真からNIDを読む</b>　ここに写真を落とす・<label class="kp-pick">選ぶ<input type="file" id="kp-file" accept="image/*" multiple hidden></label>・Ctrl+V で貼る
+        <span class="kp-pstat" id="kp-pstat"></span></div>
+      <p class="kp-memo" id="kp-memo"></p>
       <div class="kp-allto">移動先をまとめて：<select id="kp-allto"><option value="">―</option>${KP_IDOUSAKI.map(x => `<option>${x}</option>`).join('')}</select></div>
       <div class="kp-mtab" id="kp-mtab"></div>
       <p class="hint" id="kp-kijun"></p>
@@ -147,6 +150,39 @@ function kpDialog() {
   dlg.querySelector('#kp-allto').onchange = ev => { if (!ev.target.value) return; KP.meisai.forEach(m => { m.idousaki = ev.target.value; }); ev.target.value = ''; kpMeisaiDraw(); };
   dlg.querySelector('#kp-mtab').addEventListener('change', ev => { const t = ev.target.closest('select[data-i]'); if (t) KP.meisai[Number(t.dataset.i)].idousaki = t.value; });
   dlg.querySelector('#kp-mtab').addEventListener('click', ev => { const b = ev.target.closest('[data-del]'); if (b) { KP.meisai.splice(Number(b.dataset.del), 1); kpMeisaiDraw(); } });
+  // 写真：落とす（窓のどこに落としても読む。ブラウザが写真を開いてしまうのを止める）・選ぶ・貼る
+  const pz = dlg.querySelector('#kp-photo');
+  dlg.addEventListener('dragover', ev => { if (!KP.hasMeisai) return; ev.preventDefault(); pz.classList.add('over'); });
+  dlg.addEventListener('dragleave', ev => { if (!dlg.contains(ev.relatedTarget)) pz.classList.remove('over'); });
+  dlg.addEventListener('drop', ev => {
+    if (!KP.hasMeisai) return;
+    ev.preventDefault(); pz.classList.remove('over');
+    const files = [...(ev.dataTransfer.files || [])].filter(f => f.type.startsWith('image/'));
+    if (files.length) return kpPhotoFiles(files);
+    toast('写真を読めませんでした（LINE WORKS の画面から直接引いたときは、一度保存してから落としてください）');
+  });
+  dlg.querySelector('#kp-file').onchange = ev => { kpPhotoFiles([...ev.target.files]); ev.target.value = ''; };
+  dlg.addEventListener('paste', ev => {
+    if (!KP.hasMeisai) return;
+    const files = [...((ev.clipboardData && ev.clipboardData.files) || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;   // 文字の貼りつけはふつうに通す
+    ev.preventDefault(); kpPhotoFiles(files);
+  });
+  // 赤いNID（写真の読みに自信がない）を人が直す・「合ってる」を押す
+  dlg.querySelector('#kp-mtab').addEventListener('change', ev => {
+    const t = ev.target.closest('input[data-fix]');
+    if (!t) return;
+    const i = Number(t.dataset.fix), n = String(t.value || '').toUpperCase().replace(/[^A-Z0-9?]/g, '');
+    if (!KP_NID_OK.test(n)) { toast('NIDは 英字1文字＋数字9けた です（例 A26-1029-303）'); return; }
+    if (KP.meisai.some((m, j) => j !== i && m.nid === n)) { KP.meisai.splice(i, 1); toast('同じNIDが入っているので1つにしました'); return kpMeisaiDraw(); }
+    Object.assign(KP.meisai[i], { nid: n, utagai: false });
+    kpMeisaiDraw();
+    kpLookup([n]);
+  });
+  dlg.querySelector('#kp-mtab').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-ok]');
+    if (b) { KP.meisai[Number(b.dataset.ok)].utagai = false; kpMeisaiDraw(); }
+  });
   dlg._warn = warn;
   return dlg;
 }
@@ -168,6 +204,7 @@ function kpOpen(p) {
     ? `最後に直した人：${p.updated_by || (p.source === 'sheet' ? 'スプシから移した' : '')}（${new Date(p.updated_at).toLocaleString('ja-JP')}）` : '';
   KP.meisai = (p.meisai || []).map(m => ({ ...m }));
   dlg.querySelector('#kp-nidtext').value = '';
+  KP.memo = []; dlg.querySelector('#kp-pstat').textContent = '';
   dlg.querySelector('#kp-nidbox').classList.toggle('hide', !KP.hasMeisai);
   kpMeisaiDraw();
   kpLookup(KP.meisai.map(m => m.nid));
@@ -181,6 +218,7 @@ async function kpSave() {
   const rec = { kiln: v('kp-kiln'), date_from: v('kp-from'), date_to: v('kp-to'), body: v('kp-body').trim(),
     color: (document.querySelector('#kp-color .kp-c.on') || {}).dataset?.v || '白',
     done: document.getElementById('kp-done').checked, idou_sumi: document.getElementById('kp-idou').checked };
+  if (KP.hasMeisai && KP.meisai.some(m => !KP_NID_OK.test(m.nid))) return toast('赤いNIDに読めない桁（?）が残っています。直すか × で外してください');
   if (KP.hasMeisai) rec.meisai = KP.meisai.map(m => ({ nid: m.nid, idousaki: m.idousaki || '' }));
   if (!rec.date_from || !rec.date_to || rec.date_to <= rec.date_from) return toast('出庫日は入庫日より後にしてください');
   try {
@@ -314,10 +352,11 @@ const KP_IDOUSAKI = ['本社', '第3土場', '小阪土場', '鮒田工場', '�
 KP.info = {};      // NID → 在庫の中身（スプシ「在庫サマリー」から。毎日11時台の在庫）
 KP.meisai = [];
 const kpNorm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const kpNidText = n => String(n).replace(/^([A-Z])(\d{2})(\d{4})(\d+)$/, '$1$2-$3-$4');
+const kpNidText = n => String(n).replace(/^([A-Z?])([\d?]{2})([\d?]{4})([\d?]+)$/, '$1$2-$3-$4');
+const KP_NID_OK = /^[A-Z]\d{9}$/;   // 英字1＋数字9。写真から読んで「?」が残ったものは在庫を引かない
 
 async function kpLookup(nids) {
-  const want = nids.filter(n => !KP.info[n]);
+  const want = nids.filter(n => KP_NID_OK.test(n) && !KP.info[n]);
   if (!want.length) return kpMeisaiDraw();
   try {
     if (!Store.remote) {   // 試作モード：作り物
@@ -353,14 +392,19 @@ function kpMeisaiDraw() {
   if (!tab) return;
   let m3 = 0, nai = 0;
   const rows = KP.meisai.map((m, i) => {
-    const x = KP.info[m.nid];
+    const x = KP.info[m.nid], bad = !KP_NID_OK.test(m.nid);
     if (x && x.zaiseki_m3) m3 += Number(x.zaiseki_m3);
     const none = x && x.joutai === 'なし';
     if (none) nai++;
-    const cells = !x ? '<td colspan="8" class="kp-wait">調べています…</td>' : none ? '<td colspan="8" class="kp-none">在庫に見つかりません（NIDの打ち間違い・出荷済み・今日の入庫など）</td>' :
+    const cells = bad ? '<td colspan="8" class="kp-none">読めない桁（?）があります。写真を見て NID を直してください</td>' :
+      !x ? '<td colspan="8" class="kp-wait">調べています…</td>' : none ? '<td colspan="8" class="kp-none">在庫に見つかりません（NIDの打ち間違い・出荷済み・今日の入庫など）</td>' :
       `<td><span class="c-sp ${x.juushu === '桧' ? 'h' : x.juushu === '杉' ? 's' : ''}">${esc(x.juushu)}</span></td><td>${x.nagasa}</td><td>${x.haba}</td><td>${x.atsu}</td>` +
       `<td>${esc(x.tougyuu)}</td><td>${x.suuryou}</td><td>${Number(x.zaiseki_m3).toFixed(3)}</td><td class="kp-basho">${esc(x.joutai === '乾燥機内' ? '乾燥機 ' + x.basho : x.basho)}</td>`;
-    return `<tr class="${none ? 'none' : ''}"><td class="kp-nid">${kpNidText(m.nid)}</td>${cells}` +
+    const pic = m.yomi ? `写真の文字：${m.yomi}${m.suuryou != null ? `／枚数 ${m.suuryou}` : ''}${m.gansuiritsu != null ? `／含水率 ${m.gansuiritsu}%` : ''}` : '';
+    const nidCell = m.utagai || bad
+      ? `<td class="kp-nid kp-doubt" title="${esc(pic)}"><input data-fix="${i}" value="${esc(kpNidText(m.nid))}" size="13">${bad ? '' : `<button type="button" class="kp-ok" data-ok="${i}" title="写真と見比べて合っていれば押す">合ってる</button>`}</td>`
+      : `<td class="kp-nid" title="${esc(pic)}">${kpNidText(m.nid)}${m.yomi ? ' <i class="kp-cam" title="写真から読んだ">📷</i>' : ''}</td>`;
+    return `<tr class="${none || bad || m.utagai ? 'none' : ''}">${nidCell}${cells}` +
       `<td><select data-i="${i}"><option value="">―</option>${KP_IDOUSAKI.map(o => `<option ${o === m.idousaki ? 'selected' : ''}>${o}</option>`).join('')}</select></td>` +
       `<td><button type="button" class="kp-x" data-del="${i}" title="外す">×</button></td></tr>`;
   }).join('');
@@ -368,4 +412,79 @@ function kpMeisaiDraw() {
     : '<p class="hint">まだ入っていません。上の欄にNIDを貼って「足す」を押してください。</p>';
   document.getElementById('kp-sum').textContent = KP.meisai.length ? `${KP.meisai.length}ロット・${m3.toFixed(3)}㎥${nai ? `（見つからない ${nai}件）` : ''}` : '';
   document.getElementById('kp-kijun').textContent = KP.kijun || '';
+  const doubt = KP.meisai.filter(m => m.utagai || !KP_NID_OK.test(m.nid)).length;
+  document.getElementById('kp-memo').innerHTML = (doubt ? `<b class="kp-red">赤い ${doubt} 件は写真の読みに自信がありません。写真と見比べて直すか「合ってる」を押してください。</b><br>` : '') +
+    (KP.memo || []).map(t => `写真から：${esc(t)}`).join('<br>');
+}
+
+// ---- 写真からNIDを読む（2026-11-29）：報告の写真 → 縮める → nid_photo（Claude が読む）→ 中身（NID）に下書きとして足す ----
+// 送る前に長い辺1600pxのJPEGに縮める（5MBまで）。読んだNIDは在庫を引いて確かめる。自信のない読みは赤く出して人が直す。
+async function kpShrink(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch (e) { throw new Error('この写真の形式は開けません（JPEG・PNGで保存し直してください）'); }
+  const r = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  if (img.close) img.close();
+  for (const q of [0.85, 0.7, 0.55]) {
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 < 5 * 1024 * 1024) return url.slice(url.indexOf(',') + 1);
+  }
+  throw new Error('写真が大きすぎます');
+}
+
+async function kpPhotoFiles(files) {
+  if (!files.length) return;
+  if (KP.reading) return toast('いま写真を読んでいます。終わってからもう一度');
+  KP.reading = true;
+  const st = document.getElementById('kp-photo'), stat = document.getElementById('kp-pstat');
+  st.classList.add('busy');
+  let added = 0, dup = 0, doubt = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const head = files.length > 1 ? `${i + 1}枚目：` : '';
+      stat.textContent = `読んでいます…（${files.length > 1 ? `${i + 1}/${files.length}枚目・` : ''}30秒ほど）`;
+      let data;
+      try {
+        data = await kpPhotoAsk(await kpShrink(files[i]));
+      } catch (e) { toast(head + e.message); continue; }
+      if (data.memo) KP.memo.push(data.memo);
+      if (!(data.items || []).length) { toast(head + '写真にNIDが見つかりませんでした'); kpMeisaiDraw(); continue; }
+      const have = new Set(KP.meisai.map(m => m.nid)), news = [];
+      for (const it of data.items) {
+        const n = String(it.nid || '').toUpperCase().replace(/[^A-Z0-9?]/g, '');
+        if (!n) continue;
+        if (have.has(n)) { dup++; continue; }
+        have.add(n);
+        const u = !!it.utagai || !KP_NID_OK.test(n);
+        if (u) doubt++;
+        KP.meisai.push({ nid: n, idousaki: '', utagai: u, yomi: it.yomi || '', suuryou: it.suuryou ?? null, gansuiritsu: it.gansuiritsu ?? null });
+        news.push(n); added++;
+      }
+      kpMeisaiDraw();
+      kpLookup(news);
+    }
+  } finally {
+    KP.reading = false; st.classList.remove('busy'); stat.textContent = '';
+  }
+  if (added || dup) toast(`写真から ${added} 件足しました${doubt ? `（赤い ${doubt} 件は確かめてください）` : ''}${dup ? `／${dup} 件は入っているので飛ばしました` : ''}`);
+}
+
+async function kpPhotoAsk(image) {
+  if (!Store.remote) {   // 試作モード：作り物の読み取り
+    await new Promise(r => setTimeout(r, 900));
+    const t = D.today().replace(/-/g, '').slice(2);   // 例 261129
+    const y = t.slice(0, 2), md = t.slice(2);
+    return { items: [
+      { nid: `A${t}301`, suuryou: 180, gansuiritsu: null, utagai: false, yomi: `A${y}-${md}-301 180枚` },
+      { nid: `A${t}302`, suuryou: 176, gansuiritsu: null, utagai: true, yomi: `A${y}-${md}-3O2（にじみ）` },
+      { nid: `A${y}${md.slice(0, 1)}?${md.slice(2)}303`, suuryou: null, gansuiritsu: null, utagai: true, yomi: `A${y}-${md.slice(0, 1)}□${md.slice(2)}-303` },
+    ], memo: '試作モード（作り物）：3号 入れ ' + D.md(D.today()) };
+  }
+  const { data, error } = await Store.sb.functions.invoke('nid_photo', { body: { image, media_type: 'image/jpeg' } });
+  if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
+  if (data && data.notReady) throw new Error(data.error || '写真を読むAIの準備がまだです');
+  if (data && data.error) throw new Error(data.error);
+  return data || {};
 }
