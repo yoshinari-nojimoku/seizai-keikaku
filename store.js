@@ -202,6 +202,32 @@ const Store = {
     }
   },
 
+  // 取れる時にとっておく（工場ごと。済にするまで印刷に常に載せる）
+  kmem: [],
+  async keepList() {
+    if (!this.remote) return this.kmem.filter(x => x.status === '有効').sort((a, b) => a.seq - b.seq);
+    const { data, error } = await this.sb.from('keep_items').select('*').eq('status', '有効').order('seq').order('created_at');
+    if (error) throw new Error('取れる時にとっておくの読み込みに失敗しました：' + error.message);
+    return data;
+  },
+  async keepSave(it) {
+    const row = { lane_id: Number(it.lane_id), title: (it.title || '').trim(), body: (it.body || '').trim(),
+      seq: Number(it.seq || 0), status: it.status || '有効', done_at: it.done_at || null, updated_at: new Date().toISOString() };
+    if (!this.remote) {
+      if (it.id) { const i = this.kmem.findIndex(x => x.id === it.id); this.kmem[i] = { ...this.kmem[i], ...row }; return this.kmem[i]; }
+      const n = { ...row, id: 'k-' + Date.now() }; this.kmem.push(n); return n;
+    }
+    const q = it.id ? this.sb.from('keep_items').update(row).eq('id', it.id) : this.sb.from('keep_items').insert(row);
+    const { data, error } = await q.select().single();
+    if (error) throw new Error('保存に失敗しました：' + error.message);
+    return data;
+  },
+  async keepRemove(id) {
+    if (!this.remote) { this.kmem = this.kmem.filter(x => x.id !== id); return; }
+    const { error } = await this.sb.from('keep_items').delete().eq('id', id);
+    if (error) throw new Error('削除に失敗しました：' + error.message);
+  },
+
   // 生産順から作ったバーを予定表へ反映
   async syncBars(laneId, bars) {
     if (!this.remote) {

@@ -56,7 +56,7 @@ function queueSheetHtml(now) {
       `<tbody>${rows || '<tr><td colspan="6">（なし）</td></tr>'}</tbody></table></div>`;
   };
   return `<div class="sheet qsheet"><div class="sheet-head"><b>生産順</b><span>飛鳥・本社の挽く順</span><small>作成 ${now}</small></div>` +
-    `<div class="qs-cols">${factories().map(col).join('')}</div></div>`;
+    `<div class="qs-cols">${factories().map(col).join('')}</div>${keepPrintHtml(factories().map(f => f.id), true)}</div>`;
 }
 
 async function buildSheet(key) {
@@ -64,17 +64,18 @@ async function buildSheet(key) {
   if (key === 'queue') { await qLoadAll(); return { title: `生産順（飛鳥・本社） 作成 ${now}`, html: queueSheetHtml(now) }; }
   const from = SEND.monday, to = D.add(from, DAYS - 1);
   const sheet = SHEETS.find(x => x.key === key);
-  const all = await Store.range(from, to);
+  const [all] = await Promise.all([Store.range(from, to), kLoad()]);
   const range = `${wdText(from)}〜${wdText(to)}`;
   if (key === 'all') {
     const opts = { from, days: DAYS, lanes: Store.lanes, entries: all, holidays: Store.holidays, stops: Store.stopMap(), editable: false, showAll: false };
     return { title: `製材計画 ${range}`,
-      html: `<div class="sheet"><div class="sheet-head"><b>製材計画</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}</div>` };
+      html: `<div class="sheet"><div class="sheet-head"><b>製材計画</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}${keepPrintHtml(factories().map(f => f.id), true)}</div>` };
   }
   const lane = Store.lanes.find(l => l.name === sheet.lane);
   const opts = { from, days: DAYS, lanes: [lane], entries: all.filter(e => e.lane_id === lane.id), holidays: Store.holidays, stops: Store.stopMap(), editable: false, showAll: true };
+  // 取れる時にとっておく：済にするまで、その工場の1枚の下に常に載せる（2026-12-09 専務）
   return { title: `${sheet.lane} 製材スケジュール ${range}`,
-    html: `<div class="sheet one"><div class="sheet-head"><b>${sheet.lane} 製材スケジュール</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}</div>` };
+    html: `<div class="sheet one"><div class="sheet-head"><b>${sheet.lane} 製材スケジュール</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}${keepPrintHtml([lane.id], false)}</div>` };
 }
 
 async function printSheet(key) {

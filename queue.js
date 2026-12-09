@@ -21,7 +21,7 @@ async function qLoad(laneId) {
   Q.data[laneId] = { ...l, start: st };
 }
 async function qLoadAll() {
-  await Promise.all(factories().map(f => qLoad(f.id)));
+  await Promise.all([...factories().map(f => qLoad(f.id)), typeof kLoad === 'function' ? kLoad() : null]);
   qDraw();
 }
 function qSched(laneId, todo) {
@@ -68,6 +68,7 @@ function qColHtml(f) {
   h += rs.length ? rs.map((r, i) => qItemHtml(r, i, f.id)).join('')
     : `<div class="qempty"><span class="logs" style="background-image:url('${ILLUST.logs}')"></span>まだありません。<br>下の「＋ 製材を足す」から入れてください。</div>`;
   h += `<button class="add" data-act="add" data-lane="${f.id}">＋ 製材を足す</button>`;
+  if (typeof keepColHtml === 'function') h += keepColHtml(f.id);   // keep.js
   if (d.done.length) h += `<div class="qdone">済（押すと生産順に戻せます）：<br>${d.done.map(x => `<span data-act="undo" data-qid="${x.id}" data-lane="${f.id}">${esc(queueTitle(x))}</span>`).join('')}</div>`;
   return h;
 }

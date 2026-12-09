@@ -680,3 +680,31 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-mtab td.kp-doubt input { width: 9.5em; padding: 2px 4px; font-size: 13px; font-weight: 800; color: var(--maroon); border: 2px solid var(--maroon); border-radius: 4px; }
 .kp-ok { margin-left: 4px; border: 1px solid var(--maroon); background: #fff; color: var(--maroon); border-radius: 4px; font-size: 11px; font-weight: 800; padding: 1px 5px; cursor: pointer; }
 .kp-cam { font-style: normal; font-size: 11px; }
+
+/* 取れる時にとっておく（keep.js・2026-12-09） */
+.keepbox { margin-top: 14px; border: 3px solid var(--burn); border-radius: 12px; background: #FFF6D8; padding: 8px 10px 10px; }
+.keepbox .kb-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.keepbox .kb-h b { font-family: 'Dela Gothic One', sans-serif; font-weight: 400; font-size: 17px; color: var(--ink); }
+.keepbox .kb-h small { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--burn2); }
+.keepbox .kb-i { background: var(--paper); border: 2px solid var(--burn); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; line-height: 1.5; }
+.keepbox .kb-i b { display: block; font-size: 15px; color: var(--ink); }
+.keepbox .kb-i span { display: block; font-size: 12px; font-weight: 700; color: var(--burn2); }
+.keepbox .kb-none { font-size: 13px; font-weight: 700; color: var(--burn2); margin-bottom: 6px; }
+.keepbox .kb-add { width: 100%; border: 2px dashed var(--burn); background: transparent; color: var(--burn); border-radius: 10px; padding: 6px; font-size: 14px; font-weight: 800; cursor: pointer; }
+#keepdlg { width: min(640px, 96vw); }
+#keepdlg .dbtn.danger { color: var(--maroon); border-color: var(--maroon); }
+#keepdlg .acts { gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+#keepdlg textarea.txt { line-height: 1.6; }
+.keepprint { margin-top: 10px; border: 3px solid var(--ink); border-radius: 8px; padding: 8px 12px; background: #fff; }
+.keepprint .tk-h { font-family: 'Dela Gothic One', sans-serif; font-size: 20px; margin-bottom: 4px; }
+.keepprint .tk-i { padding: 4px 0; border-top: 1px dashed rgba(74,46,26,.4); }
+.keepprint .tk-i:first-of-type { border-top: none; }
+.keepprint .tk-i > b { font-size: 18px; }
+.keepprint .tk-f { display: inline-block; border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; margin-right: 8px; font-weight: 800; font-size: 14px; }
+.keepprint .tk-b { font-size: 15px; font-weight: 700; line-height: 1.55; margin-top: 2px; }
+@media print {
+  .keepprint { break-inside: avoid; margin-top: 3mm; padding: 2mm 4mm; }
+  .keepprint .tk-h { font-size: 12pt; }
+  .keepprint .tk-i > b { font-size: 11pt; }
+  .keepprint .tk-b { font-size: 9.5pt; }
+}
