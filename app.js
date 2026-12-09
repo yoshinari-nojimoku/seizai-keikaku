@@ -31,7 +31,8 @@ function setTab(t) {
   if (t === 'kansouki') ksLoad();
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+// 上のボタンでも、ホームから入るときと同じく部屋の名前を一瞬アップで出してから切り替える（2026-12-09 専務）
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { if (b.dataset.tab !== S.tab) enterRoom(b.dataset.tab); });
 
 // ---- ホーム ----
 // 部屋（機能）の入口。押すと部屋の名前が一瞬アップで出てから、その部屋に入る
@@ -50,7 +51,7 @@ function drawHome() {
 function enterRoom(tab) {
   const r = ROOMS.find(x => x.tab === tab);
   const z = $('zoomtitle');
-  z.textContent = r ? r.name : '';
+  z.textContent = r ? r.name : tab === 'home' ? 'ホーム' : '';
   z.classList.remove('hide', 'go');
   void z.offsetWidth;   // アニメーションをはじめからやり直す
   z.classList.add('go');
