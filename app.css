@@ -681,7 +681,7 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-ok { margin-left: 4px; border: 1px solid var(--maroon); background: #fff; color: var(--maroon); border-radius: 4px; font-size: 11px; font-weight: 800; padding: 1px 5px; cursor: pointer; }
 .kp-cam { font-style: normal; font-size: 11px; }
 
-/* 取れる時にとっておく（keep.js・2026-12-09） */
+/* 取れる時に取っておく（keep.js・2026-12-09） */
 .keepbox { margin-top: 14px; border: 3px solid var(--burn); border-radius: 12px; background: #FFF6D8; padding: 8px 10px 10px; }
 .keepbox .kb-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .keepbox .kb-h b { font-family: 'Dela Gothic One', sans-serif; font-weight: 400; font-size: 17px; color: var(--ink); }

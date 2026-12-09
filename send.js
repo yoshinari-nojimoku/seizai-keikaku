@@ -73,7 +73,7 @@ async function buildSheet(key) {
   }
   const lane = Store.lanes.find(l => l.name === sheet.lane);
   const opts = { from, days: DAYS, lanes: [lane], entries: all.filter(e => e.lane_id === lane.id), holidays: Store.holidays, stops: Store.stopMap(), editable: false, showAll: true };
-  // 取れる時にとっておく：済にするまで、その工場の1枚の下に常に載せる（2026-12-09 専務）
+  // 取れる時に取っておく：済にするまで、その工場の1枚の下に常に載せる（2026-12-09 専務）
   return { title: `${sheet.lane} 製材スケジュール ${range}`,
     html: `<div class="sheet one"><div class="sheet-head"><b>${sheet.lane} 製材スケジュール</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}${keepPrintHtml([lane.id], false)}</div>` };
 }

@@ -1,4 +1,4 @@
-// 取れる時にとっておく（2026-12-09 専務）
+// 取れる時に取っておく（2026-12-09 専務）
 //   長い期間かけて、取れる丸太が来たときに少しずつ挽きためる注文。
 //   生産順の部屋で工場ごとに一覧にし、その工場の印刷・送る1枚の下に、済にするまで常に載せる。
 //   1つ目の欄＝見出し（1行）、2つ目の欄＝くわしく（改行してよい）
@@ -14,11 +14,11 @@ const kText = s => esc(s || '').replace(/\r?\n/g, '<br>');
 // 生産順の部屋（工場の列の下）
 function keepColHtml(laneId) {
   const list = kOf(laneId);
-  return `<div class="keepbox"><div class="kb-h"><b>取れる時にとっておく</b><small>印刷・送るにいつも載ります</small></div>` +
+  return `<div class="keepbox"><div class="kb-h"><b>取れる時に取っておく</b><small>印刷・送るにいつも載ります</small></div>` +
     (list.length ? list.map(x => `<div class="kb-i" data-kact="edit" data-kid="${x.id}"><b>${esc(x.title)}</b>` +
       (x.body ? `<span>${kText(x.body)}</span>` : '') + `</div>`).join('')
       : `<div class="kb-none">ありません</div>`) +
-    `<button type="button" class="kb-add" data-kact="add" data-lane="${laneId}">＋ とっておくを足す</button></div>`;
+    `<button type="button" class="kb-add" data-kact="add" data-lane="${laneId}">＋ 取っておくを足す</button></div>`;
 }
 
 // 印刷・送る1枚の下（その工場の分）
@@ -29,7 +29,7 @@ function keepPrintHtml(laneIds, withName) {
     const name = withName ? `<span class="tk-f">${esc(laneName(id))}</span>` : '';
     return list.map(x => `<div class="tk-i">${name}<b>${esc(x.title)}</b>${x.body ? `<div class="tk-b">${kText(x.body)}</div>` : ''}</div>`).join('');
   }).join('');
-  return blocks ? `<div class="keepprint"><div class="tk-h">取れる時にとっておく</div>${blocks}</div>` : '';
+  return blocks ? `<div class="keepprint"><div class="tk-h">取れる時に取っておく</div>${blocks}</div>` : '';
 }
 
 // ---- 足す・直す ----
@@ -51,7 +51,7 @@ function kDraw() {
   const f = K.form;
   kDlg();
   document.getElementById('keep-body').innerHTML =
-    `<h2>${f.id ? '直す' : '足す'}：取れる時にとっておく</h2>` +
+    `<h2>${f.id ? '直す' : '足す'}：取れる時に取っておく</h2>` +
     `<div class="lbl">工場</div><div class="seg">${factories().map(x =>
       `<button type="button" class="chip sm${Number(f.lane_id) === x.id ? ' on' : ''}" data-kset2="${x.id}">${esc(x.name)}</button>`).join('')}</div>` +
     `<div class="lbl">見出し（1行）</div><input class="txt" id="kd-title" value="${esc(f.title || '')}" placeholder="例）中野材木店様　桧4M 32×37㎜（柾）1,600本">` +
