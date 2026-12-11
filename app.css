@@ -727,3 +727,5 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kpo-sheet table { border-collapse: collapse; font-size: 13px; }
 .kpo-sheet th { background: #e9eef2; padding: 4px 8px; border: 1px solid #c9d2d8; }
 .kpo-sheet td { padding: 3px 8px; border: 1px solid #d5dce1; text-align: center; white-space: nowrap; }
+.kpo-test { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); margin: 4px 0 8px; min-height: 32px; flex-wrap: wrap; }
+.kpo-test small { color: var(--burn2); font-size: 12px; }

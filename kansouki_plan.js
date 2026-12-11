@@ -580,6 +580,7 @@ function kpOutOpen(p) {
       <h2>出力（現場へ乾燥機入れの連絡）</h2>
       <label>宛先</label><div class="kpo-to" id="kpo-to"></div>
       <p class="hint">専務には毎回、控えが届きます。</p>
+      <label class="kpo-test"><input type="checkbox" id="kpo-test"> （ためし）専務だけに送る　<small>ほかの人には届かず、「出力済」にもなりません</small></label>
       <label>文面（直せます）</label><textarea id="kpo-text" style="min-height:190px"></textarea>
       <label>添付する一覧（画像で送ります）</label><div class="kpo-wrap" id="kpo-sheet"></div>
       <p class="hint">ザイコ2への登録は、書き込みAPIが本番に入ったらまとめて自動で行います。それまでは、樋口さんが今までどおりザイコ2に入力してください。</p>
@@ -588,6 +589,10 @@ function kpOutOpen(p) {
     document.body.appendChild(dlg);
     dlg.querySelector('#kpo-close').onclick = () => dlg.close();
     dlg.querySelector('#kpo-send').onclick = () => kpOutSend(dlg._p);
+    dlg.querySelector('#kpo-test').onchange = ev => {   // ためしのときは宛先を選べなくする
+      dlg.querySelectorAll('#kpo-to input').forEach(i => { i.disabled = ev.target.checked; });
+      dlg.querySelector('#kpo-send').textContent = ev.target.checked ? '専務だけに送る（ためし）' : 'LINE WORKSで送る';
+    };
   }
   dlg._p = p;
   const to = kpOutTo(p);
@@ -595,14 +600,17 @@ function kpOutOpen(p) {
   dlg.querySelector('#kpo-text').value = kpOutText(p);
   dlg.querySelector('#kpo-sheet').innerHTML = kpOutSheet(p);
   dlg.querySelector('#kpo-send').disabled = false;
+  dlg.querySelector('#kpo-test').checked = false;
+  dlg.querySelector('#kpo-send').textContent = 'LINE WORKSで送る';
   dlg.showModal();
 }
 
 async function kpOutSend(p) {
   const dlg = document.getElementById('kpodlg');
-  const to = [...dlg.querySelectorAll('#kpo-to input:checked')].map(i => i.value);
+  const test = dlg.querySelector('#kpo-test').checked;
+  const to = test ? [] : [...dlg.querySelectorAll('#kpo-to input:checked')].map(i => i.value);
   const text = dlg.querySelector('#kpo-text').value.trim();
-  if (!to.length) return toast('宛先を選んでください');
+  if (!to.length && !test) return toast('宛先を選んでください');
   if (!text) return toast('文面が空です');
   const btn = dlg.querySelector('#kpo-send');
   btn.disabled = true; btn.textContent = '送っています…';
@@ -610,11 +618,11 @@ async function kpOutSend(p) {
     const canvas = await html2canvas(dlg.querySelector('.kpo-sheet'), { backgroundColor: '#ffffff', scale: 2, logging: false });
     const png = canvas.toDataURL('image/png').split(',')[1];
     let res;
-    if (!Store.remote) {   // 試作モード：送らずに出力済にする
-      Object.assign(KP.mem.find(x => x.id === p.id), { output_at: new Date().toISOString(), output_by: '試作', output_to: to.concat('専務（控え）'), zaiko_sync: '待ち' });
-      res = { ok: true, sent: to.concat('専務（控え）'), failed: [] };
+    if (!Store.remote) {   // 試作モード：送らずに出力済にする（ためしなら何も残さない）
+      if (!test) Object.assign(KP.mem.find(x => x.id === p.id), { output_at: new Date().toISOString(), output_by: '試作', output_to: to.concat('専務（控え）'), zaiko_sync: '待ち' });
+      res = { ok: true, sent: test ? ['専務（ためし）'] : to.concat('専務（控え）'), failed: [] };
     } else {
-      const { data, error } = await Store.sb.functions.invoke('kiln_output', { body: { plan_id: p.id, text, png, to } });
+      const { data, error } = await Store.sb.functions.invoke('kiln_output', { body: { plan_id: p.id, text, png, to, test } });
       if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
       res = data;
     }
@@ -622,5 +630,5 @@ async function kpOutSend(p) {
     toast(res.failed && res.failed.length ? `送れなかった人がいます：${res.failed.join('・')}` : `送りました（${res.sent.join('・')}）`);
     kpLoad();
   } catch (e) { toast('送れませんでした：' + e.message); }
-  btn.disabled = false; btn.textContent = 'LINE WORKSで送る';
+  btn.disabled = false; btn.textContent = test ? '専務だけに送る（ためし）' : 'LINE WORKSで送る';
 }
