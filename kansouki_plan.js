@@ -28,12 +28,14 @@ async function kpLoad() {
       KP.plans = KP.mem.filter(p => p.date_from < to && p.date_to > KP.from);
       KP.hasMeisai = true;
       KP.hasOutput = true;
+      KP.hasShougo = true;
     } else {
       const { data, error } = await Store.sb.from('kiln_plans').select('*').lt('date_from', to).gt('date_to', KP.from).order('date_from');
       if (error) throw new Error(/kiln_plans/.test(error.message) ? '予定表の準備がまだです（DBに表を作る操作が済んでいません）' : error.message);
       KP.plans = data;
       KP.hasMeisai = data.length ? 'meisai' in data[0] : KP.hasMeisai;
       KP.hasOutput = data.length ? 'output_at' in data[0] : KP.hasOutput;
+      KP.hasShougo = data.length ? 'shougo_in_at' in data[0] : KP.hasShougo;
     }
   } catch (e) { KP.plans = []; KP.error = e.message; }
   kpDraw();
@@ -86,7 +88,7 @@ function kpDraw() {
           `style="grid-column:${a + 2} / ${z + 2};grid-row:${row + p._t};background:${KP_COLORS[p.color] || '#fff'}">` +
           `<span class="kp-b1">${esc(lines[0] || '（中身なし）')}${p.done ? ' <i class="kp-done">済</i>' : ''}</span>` +
           (sec ? '' : lines.slice(1, 3).map(l => `<span class="kp-bl">${esc(l)}</span>`).join('')) +
-          ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット${p.output_at ? '<i class="kp-outdone">出力済</i>' : ''}</span>` : '') +
+          ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット${p.output_at ? '<i class="kp-outdone">出力済</i>' : ''}${kpNeedShougo(p) ? '<i class="kp-need">照合まだ</i>' : ''}</span>` : '') +
           (p.idou_sumi ? `<span class="kp-idou">出後の移動先済</span>` : '') +
           `<span class="kp-out">${D.md(p.date_to)}出</span>${cutR || kpEnded(p) ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
       }
@@ -128,6 +130,12 @@ function kpDialog() {
       <div class="kp-allto">移動先をまとめて：<select id="kp-allto"><option value="">―</option>${KP_IDOUSAKI.map(x => `<option>${x}</option>`).join('')}</select></div>
       <div class="kp-mtab" id="kp-mtab"></div>
       <p class="hint" id="kp-kijun"></p>
+      <div class="kp-shougo hide" id="kp-shougo">
+        <b>照合（報告の写真と予定を突き合わせる）</b>
+        <div class="kp-sg" data-kind="in"><span class="kp-sgname">入れた写真</span><span class="kp-sgst" id="kp-sg-in"></span><label class="kp-pick">写真をアップロード<input type="file" accept="image/*" multiple hidden data-sg="in"></label></div>
+        <div class="kp-sg" data-kind="out"><span class="kp-sgname">出した写真</span><span class="kp-sgst" id="kp-sg-out"></span><label class="kp-pick">写真をアップロード<input type="file" accept="image/*" multiple hidden data-sg="out"></label></div>
+        <div id="kp-sgres"></div>
+      </div>
     </div>
     <div class="acts"><button type="button" class="dbtn primary" id="kp-save">保存</button><button type="button" class="dbtn" id="kp-out">保存して出力</button><span class="spacer"></span>
       <button type="button" class="dbtn danger" id="kp-del">削除</button><button type="button" class="dbtn" id="kp-close">閉じる</button></div>
@@ -153,6 +161,7 @@ function kpDialog() {
   dlg.querySelector('#kp-save').onclick = kpSave;
   dlg.querySelector('#kp-del').onclick = kpDelete;
   dlg.querySelector('#kp-out').onclick = kpOutStart;
+  dlg.querySelectorAll('input[data-sg]').forEach(i => { i.onchange = ev => { kpShougoFiles(ev.target.dataset.sg, [...ev.target.files]); ev.target.value = ''; }; });
   dlg.querySelector('#kp-close').onclick = () => dlg.close();
   dlg.querySelector('#kp-nidadd').onclick = kpNidAdd;
   dlg.querySelector('#kp-allto').onchange = ev => { if (!ev.target.value) return; KP.meisai.forEach(m => { m.idousaki = ev.target.value; }); ev.target.value = ''; kpMeisaiDraw(); };
@@ -215,13 +224,14 @@ function kpOpen(p) {
   dlg.querySelector('#kp-out').textContent = p.output_at ? '保存して出力し直す' : '保存して出力';
   dlg.querySelector('#kp-meta').textContent = p.id && p.updated_at
     ? `最後に直した人：${p.updated_by || (p.source === 'sheet' ? 'スプシから移した' : '')}（${new Date(p.updated_at).toLocaleString('ja-JP')}）` +
-      (p.output_at ? `／出力済：${new Date(p.output_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${(p.output_to || []).join('・')}（ザイコ2への登録：${p.zaiko_sync || '待ち'}）` : '') : '';
+      kpZaikoLine(p) + (p.output_at ? `／出力済：${new Date(p.output_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${(p.output_to || []).join('・')}（ザイコ2への登録：${p.zaiko_sync || '待ち'}）` : '') : '';
   KP.meisai = (p.meisai || []).map(m => ({ ...m }));
   dlg.querySelector('#kp-nidtext').value = '';
   KP.memo = []; dlg.querySelector('#kp-pstat').textContent = '';
   dlg.querySelector('#kp-nidbox').classList.toggle('hide', !KP.hasMeisai);
   kpMeisaiDraw();
   kpLookup(KP.meisai.map(m => m.nid));
+  kpShougoDraw(p);
   dlg._warn();
   dlg.showModal();
   setTimeout(() => dlg.querySelector('#kp-body').focus(), 50);
@@ -254,6 +264,7 @@ async function kpSave(forOutput = false) {
   document.getElementById('kpdlg').close();
   if (!forOutput) toast('保存しました');
   kpLoad();
+  if (saved && (saved.output_at || saved.kansou_id)) kpSync(saved.id);
   return saved;
 }
 
@@ -368,6 +379,7 @@ document.addEventListener('pointerup', async ev => {
     if (!Store.remote) Object.assign(KP.mem.find(x => x.id === g.p.id), rec);
     else { const { error } = await Store.sb.from('kiln_plans').update(rec).eq('id', g.p.id); if (error) throw error; }
     toast(`${rec.kiln}　${D.md(rec.date_from)}入れ → ${D.md(rec.date_to)}出 にしました`);
+    if (g.p.output_at || g.p.kansou_id) kpSync(g.p.id);
   } catch (e) { toast('変えられませんでした：' + e.message); }
   kpLoad();
 });
@@ -629,6 +641,114 @@ async function kpOutSend(p) {
     dlg.close();
     toast(res.failed && res.failed.length ? `送れなかった人がいます：${res.failed.join('・')}` : `送りました（${res.sent.join('・')}）`);
     kpLoad();
+    if (!test) kpSync(p.id);
   } catch (e) { toast('送れませんでした：' + e.message); }
   btn.disabled = false; btn.textContent = test ? '専務だけに送る（ためし）' : 'LINE WORKSで送る';
+}
+
+// ---- ザイコ2にそろえる（2026-12-12 作り置き）：kansouki_sync の "plan" を呼ぶ ----
+// 書き込みAPIが本番に入るまでは部品が「待ち」と返すだけで、何も起きない。そろえられなかったときだけ知らせる
+async function kpSync(id) {
+  if (!Store.remote || !id) return;
+  try {
+    const { data, error } = await Store.sb.functions.invoke('kansouki_sync', { body: { action: 'plan', plan_id: id } });
+    if (error) {   // 部品が答えた理由があるときだけ知らせる（部品がまだ本番に無いときなどは黙る）
+      let m = '';
+      try { const r = await error.context.json(); if (r && r.error) m = r.error; } catch (e) {}
+      if (m) { toast('ザイコ2にそろえられませんでした：' + m); kpLoad(); }
+      return;
+    }
+    if (data && data.ok) { toast(`ザイコ2にもそろえました（乾燥ID ${data.kansou_id}）`); kpLoad(); }
+  } catch (e) { /* 通信の失敗は黙る（次に保存したときにまたそろえる） */ }
+}
+function kpZaikoLine(p) {
+  if (!p.output_at && !p.kansou_id) return '';
+  if (p.sync_error) return `／ザイコ2：そろえられませんでした（${p.sync_error}）`;
+  if (p.kansou_id) return `／ザイコ2：乾燥ID ${p.kansou_id}`;
+  return '／ザイコ2：登録待ち（書き込みAPIの本番入り待ち）';
+}
+
+// ---- 照合：報告の写真（LINE WORKS の写真・用紙の写真）のNIDと、予定のNIDを突き合わせる ----
+// 入れた写真：合えば【予定】を外す。入らなかったNIDは予定から外し、予定外に入ったNIDは足す（チェックで選ぶ）
+// 出した写真：合えばKD材の【自動】を外す。違いは記録して、樋口さんがザイコ2で直す
+const kpNeedShougo = p => !!(p && p.output_at && p.date_from <= D.today() && !p.shougo_in_at);
+function kpShougoDraw(p) {
+  const box = document.getElementById('kp-shougo');
+  if (!box) return;
+  const show = !!(KP.hasShougo && p.id && (p.meisai || []).length);
+  box.classList.toggle('hide', !show);
+  document.getElementById('kp-sgres').innerHTML = '';
+  if (!show) return;
+  const t = D.today();
+  const st = (at, note, can, wait) => at
+    ? `照合済 ${new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric' })}（一致 ${(note && note.matched || []).length}本${note && note.missing && note.missing.length ? `・無かった ${note.missing.length}本` : ''}）`
+    : can ? 'まだ' : wait;
+  document.getElementById('kp-sg-in').textContent = st(p.shougo_in_at, p.shougo_in_note, p.date_from <= t, `${D.md(p.date_from)}の入れから`);
+  document.getElementById('kp-sg-out').textContent = st(p.shougo_out_at, p.shougo_out_note, p.date_to <= t, `${D.md(p.date_to)}の出しから`);
+  box.querySelector('[data-kind="in"] input').disabled = p.date_from > t;
+  box.querySelector('[data-kind="out"] input').disabled = p.date_to > t;
+}
+
+async function kpShougoFiles(kind, files) {
+  const p = KP.edit;
+  if (!p || !files.length) return;
+  if (KP.reading) return toast('いま写真を読んでいます。終わってからもう一度');
+  KP.reading = true;
+  const res = document.getElementById('kp-sgres');
+  const got = new Map(), doubt = [], memo = [];
+  try {
+    for (let i = 0; i < files.length; i++) {
+      res.innerHTML = `<p class="hint">読んでいます…（${files.length > 1 ? `${i + 1}/${files.length}枚目・` : ''}30秒ほど）</p>`;
+      try {
+        const data = await kpPhotoAsk(await kpShrink(files[i]));
+        if (data.memo) memo.push(data.memo);
+        for (const it of data.items || []) {
+          const n = String(it.nid || '').toUpperCase().replace(/[^A-Z0-9?]/g, '');
+          if (!n) continue;
+          if (it.utagai || !KP_NID_OK.test(n)) doubt.push(it.yomi || kpNidText(n));
+          else if (!got.has(n)) got.set(n, it);
+        }
+      } catch (e) { toast(e.message); }
+    }
+  } finally { KP.reading = false; }
+  const plan = KP.meisai.map(m => m.nid);
+  const matched = plan.filter(n => got.has(n)), missing = plan.filter(n => !got.has(n)), extra = [...got.keys()].filter(n => !plan.includes(n));
+  KP.sg = { kind, matched, missing, extra, doubt, gansuiritsu: Object.fromEntries([...got].filter(([, it]) => it.gansuiritsu).map(([n, it]) => [n, it.gansuiritsu])) };
+  const isIn = kind === 'in';
+  const li = (arr, cls, act) => arr.map(n => `<li>${act ? `<label><input type="checkbox" data-${cls}="${n}" checked> ` : ''}${kpNidText(n)}${act ? `　<small>${act}</small></label>` : ''}</li>`).join('');
+  res.innerHTML = `<div class="kp-sgbox">
+    <div class="sum">${isIn ? '入れた' : '出した'}写真：予定 ${plan.length}本のうち ${matched.length}本が一致</div>
+    ${missing.length ? `<p class="red">写真に無いNID ${missing.length}本</p><ul>${li(missing, 'miss', isIn ? '予定から外す（入らなかった）' : '')}</ul>` : ''}
+    ${extra.length ? `<p class="red">予定に無いNID ${extra.length}本</p><ul>${li(extra, 'extra', isIn ? '予定に足す（予定外に入った）' : '')}</ul>` : ''}
+    ${doubt.length ? `<p class="hint">読めなかったもの：${doubt.map(esc).join('、')}（写真と見比べて、必要なら上の欄で直してください）</p>` : ''}
+    ${memo.length ? `<p class="hint">写真から：${memo.map(esc).join('／')}</p>` : ''}
+    ${!isIn && (missing.length || extra.length) ? '<p class="hint">出しの違いは記録だけします。KD材の直しは樋口さんがザイコ2で行ってください。</p>' : ''}
+    <button type="button" class="dbtn primary" id="kp-sgok">照合済にする</button></div>`;
+  document.getElementById('kp-sgok').onclick = kpShougoDone;
+}
+
+async function kpShougoDone() {
+  const p = KP.edit, g = KP.sg;
+  if (!p || !g) return;
+  const now = new Date().toISOString(), rec = {};
+  if (g.kind === 'in') {
+    const drop = [...document.querySelectorAll('#kp-sgres input[data-miss]:checked')].map(i => i.dataset.miss);
+    const add = [...document.querySelectorAll('#kp-sgres input[data-extra]:checked')].map(i => i.dataset.extra);
+    rec.meisai = KP.meisai.filter(m => !drop.includes(m.nid)).map(m => ({ nid: m.nid, idousaki: m.idousaki || '' }))
+      .concat(add.map(n => ({ nid: n, idousaki: '' })));
+    rec.shougo_in_at = now;
+    rec.shougo_in_note = { matched: g.matched, missing: g.missing, extra: g.extra, dropped: drop, added: add };
+  } else {
+    rec.shougo_out_at = now;
+    rec.shougo_out_note = { matched: g.matched, missing: g.missing, extra: g.extra, gansuiritsu: g.gansuiritsu };
+  }
+  try {
+    if (!Store.remote) Object.assign(KP.mem.find(x => x.id === p.id), rec);
+    else { const { error } = await Store.sb.from('kiln_plans').update(rec).eq('id', p.id); if (error) throw error; }
+  } catch (e) { return toast('照合を残せませんでした：' + e.message); }
+  document.getElementById('kpdlg').close();
+  toast(g.kind === 'in' ? '入れた写真で照合しました' : '出した写真で照合しました');
+  KP.sg = null;
+  kpLoad();
+  kpSync(p.id);
 }

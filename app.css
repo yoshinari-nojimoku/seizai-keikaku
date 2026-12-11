@@ -729,3 +729,17 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kpo-sheet td { padding: 3px 8px; border: 1px solid #d5dce1; text-align: center; white-space: nowrap; }
 .kpo-test { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); margin: 4px 0 8px; min-height: 32px; flex-wrap: wrap; }
 .kpo-test small { color: var(--burn2); font-size: 12px; }
+/* 乾燥機の予定：照合（報告の写真と予定を突き合わせる） */
+.kp-need { font-style: normal; background: #953525; color: #fff; border-radius: 4px; padding: 0 4px; margin-left: 4px; font-size: 10px; }
+.kp-shougo { margin-top: 14px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: rgba(255,251,241,.6); }
+.kp-sg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.kp-sgname { font-weight: 800; min-width: 5.5em; color: var(--ink); }
+.kp-sgst { flex: 1; font-size: 13px; color: var(--burn2); min-width: 8em; }
+.kp-sg .kp-pick:has(input:disabled) { opacity: .45; pointer-events: none; }
+.kp-sgbox { margin-top: 10px; background: var(--paper); border-radius: 8px; padding: 10px; }
+.kp-sgbox ul { margin: 4px 0 8px; padding-left: 1.2em; }
+.kp-sgbox li label { display: flex; gap: 6px; align-items: center; font-size: 14px; margin: 0; color: var(--ink); }
+.kp-sgbox .red { color: var(--maroon); font-weight: 800; margin: 6px 0 2px; }
+.kp-dlg .kp-sg label.kp-pick { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 14px; border: 2px solid var(--plus); border-radius: 999px; text-decoration: none; background: var(--paper); }
+.kp-dlg .acts { flex-wrap: wrap; row-gap: 8px; }
+.kp-dlg .acts .dbtn { white-space: nowrap; }
