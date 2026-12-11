@@ -27,11 +27,13 @@ async function kpLoad() {
       if (!KP.mem) KP.mem = kpSample();
       KP.plans = KP.mem.filter(p => p.date_from < to && p.date_to > KP.from);
       KP.hasMeisai = true;
+      KP.hasOutput = true;
     } else {
       const { data, error } = await Store.sb.from('kiln_plans').select('*').lt('date_from', to).gt('date_to', KP.from).order('date_from');
       if (error) throw new Error(/kiln_plans/.test(error.message) ? '予定表の準備がまだです（DBに表を作る操作が済んでいません）' : error.message);
       KP.plans = data;
       KP.hasMeisai = data.length ? 'meisai' in data[0] : KP.hasMeisai;
+      KP.hasOutput = data.length ? 'output_at' in data[0] : KP.hasOutput;
     }
   } catch (e) { KP.plans = []; KP.error = e.message; }
   kpDraw();
@@ -84,7 +86,7 @@ function kpDraw() {
           `style="grid-column:${a + 2} / ${z + 2};grid-row:${row + p._t};background:${KP_COLORS[p.color] || '#fff'}">` +
           `<span class="kp-b1">${esc(lines[0] || '（中身なし）')}${p.done ? ' <i class="kp-done">済</i>' : ''}</span>` +
           (sec ? '' : lines.slice(1, 3).map(l => `<span class="kp-bl">${esc(l)}</span>`).join('')) +
-          ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット</span>` : '') +
+          ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット${p.output_at ? '<i class="kp-outdone">出力済</i>' : ''}</span>` : '') +
           (p.idou_sumi ? `<span class="kp-idou">出後の移動先済</span>` : '') +
           `<span class="kp-out">${D.md(p.date_to)}出</span>${cutR || kpEnded(p) ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
       }
@@ -127,7 +129,7 @@ function kpDialog() {
       <div class="kp-mtab" id="kp-mtab"></div>
       <p class="hint" id="kp-kijun"></p>
     </div>
-    <div class="acts"><button type="button" class="dbtn primary" id="kp-save">保存</button><span class="spacer"></span>
+    <div class="acts"><button type="button" class="dbtn primary" id="kp-save">保存</button><button type="button" class="dbtn" id="kp-out">保存して出力</button><span class="spacer"></span>
       <button type="button" class="dbtn danger" id="kp-del">削除</button><button type="button" class="dbtn" id="kp-close">閉じる</button></div>
     <p class="hint" id="kp-meta"></p></form>`;
   document.body.appendChild(dlg);
@@ -150,6 +152,7 @@ function kpDialog() {
   dlg.querySelector('#kp-color').onclick = ev => { const b = ev.target.closest('.kp-c'); if (b) kpSetColor(b.dataset.v); };
   dlg.querySelector('#kp-save').onclick = kpSave;
   dlg.querySelector('#kp-del').onclick = kpDelete;
+  dlg.querySelector('#kp-out').onclick = kpOutStart;
   dlg.querySelector('#kp-close').onclick = () => dlg.close();
   dlg.querySelector('#kp-nidadd').onclick = kpNidAdd;
   dlg.querySelector('#kp-allto').onchange = ev => { if (!ev.target.value) return; KP.meisai.forEach(m => { m.idousaki = ev.target.value; }); ev.target.value = ''; kpMeisaiDraw(); };
@@ -208,8 +211,11 @@ function kpOpen(p) {
   dlg.querySelector('#kp-idou').checked = !!p.idou_sumi;
   kpSetColor(p.color || '白');
   dlg.querySelector('#kp-del').classList.toggle('hide', !p.id);
+  dlg.querySelector('#kp-out').classList.toggle('hide', !(KP.hasOutput && KP.hasMeisai && !kpEnded(p)));
+  dlg.querySelector('#kp-out').textContent = p.output_at ? '保存して出力し直す' : '保存して出力';
   dlg.querySelector('#kp-meta').textContent = p.id && p.updated_at
-    ? `最後に直した人：${p.updated_by || (p.source === 'sheet' ? 'スプシから移した' : '')}（${new Date(p.updated_at).toLocaleString('ja-JP')}）` : '';
+    ? `最後に直した人：${p.updated_by || (p.source === 'sheet' ? 'スプシから移した' : '')}（${new Date(p.updated_at).toLocaleString('ja-JP')}）` +
+      (p.output_at ? `／出力済：${new Date(p.output_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${(p.output_to || []).join('・')}（ザイコ2への登録：${p.zaiko_sync || '待ち'}）` : '') : '';
   KP.meisai = (p.meisai || []).map(m => ({ ...m }));
   dlg.querySelector('#kp-nidtext').value = '';
   KP.memo = []; dlg.querySelector('#kp-pstat').textContent = '';
@@ -221,7 +227,7 @@ function kpOpen(p) {
   setTimeout(() => dlg.querySelector('#kp-body').focus(), 50);
 }
 
-async function kpSave() {
+async function kpSave(forOutput = false) {
   const v = id => document.getElementById(id).value;
   const rec = { kiln: v('kp-kiln'), date_from: v('kp-from'), date_to: v('kp-to'), body: v('kp-body').trim(),
     color: (document.querySelector('#kp-color .kp-c.on') || {}).dataset?.v || '白',
@@ -230,21 +236,25 @@ async function kpSave() {
   if (KP.hasMeisai && KP.meisai.some(m => !KP_NID_OK.test(m.nid))) return toast('赤いNIDに読めない桁（?）が残っています。直すか × で外してください');
   if (KP.hasMeisai) rec.meisai = KP.meisai.map(m => ({ nid: m.nid, idousaki: m.idousaki || '' }));
   if (!rec.date_from || !rec.date_to || rec.date_to <= rec.date_from) return toast('出庫日は入庫日より後にしてください');
+  let saved;
   try {
     if (!Store.remote) {
-      if (KP.edit) Object.assign(KP.mem.find(p => p.id === KP.edit.id), rec);
-      else KP.mem.push({ ...rec, id: 'm' + Date.now() });
+      if (KP.edit) saved = Object.assign(KP.mem.find(p => p.id === KP.edit.id), rec);
+      else { saved = { ...rec, id: 'm' + Date.now() }; KP.mem.push(saved); }
     } else if (KP.edit) {
-      const { error } = await Store.sb.from('kiln_plans').update(rec).eq('id', KP.edit.id);
+      const { data, error } = await Store.sb.from('kiln_plans').update(rec).eq('id', KP.edit.id).select().single();
       if (error) throw error;
+      saved = data;
     } else {
-      const { error } = await Store.sb.from('kiln_plans').insert(rec);
+      const { data, error } = await Store.sb.from('kiln_plans').insert(rec).select().single();
       if (error) throw error;
+      saved = data;
     }
-  } catch (e) { return toast('保存できませんでした：' + e.message); }
+  } catch (e) { toast('保存できませんでした：' + e.message); return null; }
   document.getElementById('kpdlg').close();
-  toast('保存しました');
+  if (!forOutput) toast('保存しました');
   kpLoad();
+  return saved;
 }
 
 async function kpDelete() {
@@ -502,4 +512,115 @@ async function kpPhotoAsk(image) {
   if (data && data.notReady) throw new Error(data.error || '写真を読むAIの準備がまだです');
   if (data && data.error) throw new Error(data.error);
   return data || {};
+}
+
+// ---- 出力：乾燥機入れの連絡（文面＋NID一覧の画像）を LINE WORKS へ（2026-12-12） ----
+// 文面・宛先のきまりは PC の kiln_notify.py と同じ。送る前に宛先と文面を直せる。
+// ザイコ2への登録は、書き込みAPIが本番に入るまで「待ち」で溜める（入ったらまとめて流す）
+const KP_SITE = { '3号': '本社', '飛鳥': '飛鳥工場', '6号': '第2倉庫', '7号': '第2倉庫' };
+const kpSite = k => KP_SITE[k] || (k.startsWith('飛鳥セカンド') ? '飛鳥工場' : k.startsWith('鮒田セカンド') ? '鮒田工場' : k.startsWith('倉庫セカンド') ? '第2倉庫' : '本社');
+const KP_PEOPLE = ['樋口健吾', '中野敦生', '東裕貴', '渥美勲', '木村明利'];
+const KP_BY_PLACE = { '配送センター': '東裕貴', '飛鳥工場': '渥美勲', '本社': '木村明利' };
+const kpMd = d => `${D.md(d)}(${D.wd(d)})`;
+const kpSign = () => { const e = (Store.user && Store.user.email) || ''; return e.startsWith('higuchi') ? '樋口' : '専務'; };
+
+function kpOutPlaces(p) {   // 材の置き場（G材のもの）→ 山数
+  const c = {};
+  for (const m of p.meisai || []) {
+    const x = KP.info[m.nid];
+    if (x && x.joutai === 'G材' && x.basho) c[x.basho] = (c[x.basho] || 0) + 1;
+  }
+  return c;
+}
+function kpOutTo(p) {   // 宛先のきまり（kiln_notify.py と同じ＋7号は木村さん・飛鳥セカンドは木村さんなし）
+  const site = kpSite(p.kiln), names = ['樋口健吾', '中野敦生'];
+  for (const pl of [...Object.keys(kpOutPlaces(p)), site]) { const w = KP_BY_PLACE[pl]; if (w && !names.includes(w)) names.push(w); }
+  if (p.kiln === '7号' && !names.includes('木村明利')) names.push('木村明利');
+  return p.kiln.startsWith('飛鳥セカンド') ? names.filter(n => n !== '木村明利') : names;
+}
+function kpOutText(p) {
+  const site = kpSite(p.kiln), places = kpOutPlaces(p);
+  const away = Object.entries(places).filter(([pl]) => pl !== site);
+  const L = [`${kpMd(p.date_from)} ${p.kiln}乾燥機入れの材です。`, ''];
+  if (away.length) {
+    L.push(`${kpMd(D.add(p.date_from, -3))}～${kpMd(D.add(p.date_from, -1))}に${site}へ集めます。`, 'トラックの段取りに入れてあります。');
+    for (const [pl, n] of away) L.push(`　${pl}→${site}　${n}山`);
+  }
+  if (away.length) L.push('');
+  L.push(`出庫は ${kpMd(p.date_to)} の予定です。`, '', kpSign());
+  return L.join('\n');
+}
+function kpOutSheet(p) {   // 添付する一覧（白地の表。html2canvas で画像にする）
+  let m3 = 0;
+  const rows = (p.meisai || []).map(m => {
+    const x = KP.info[m.nid] || {};
+    if (x.zaiseki_m3) m3 += Number(x.zaiseki_m3);
+    return `<tr><td>${kpNidText(m.nid)}</td><td>${esc(x.juushu || '')}</td><td>${x.nagasa || ''}</td><td>${x.haba || ''}</td><td>${x.atsu || ''}</td>` +
+      `<td>${esc(x.tougyuu || '')}</td><td>${x.suuryou ?? ''}</td><td>${esc(x.joutai === '乾燥機内' ? '乾燥機 ' + (x.basho || '') : (x.basho || (x.joutai === 'なし' ? '在庫になし' : '')))}</td><td>${esc(m.idousaki || '')}</td></tr>`;
+  }).join('');
+  return `<div class="kpo-sheet"><div class="kpo-h">${kpMd(p.date_from)} ${esc(p.kiln)} 乾燥機入れ　${(p.meisai || []).length}ロット・${m3.toFixed(3)}㎥　出庫 ${kpMd(p.date_to)}</div>` +
+    `<table><thead><tr><th>NID</th><th>樹種</th><th>長さ</th><th>幅</th><th>厚</th><th>等級</th><th>枚数</th><th>置き場</th><th>移動先</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+async function kpOutStart() {
+  if (!KP.meisai.length) return toast('中身（NID）を入れてから出力してください');
+  if (KP.meisai.some(m => KP.info[m.nid] && KP.info[m.nid].joutai === 'なし') && !confirm('在庫に見つからないNIDがあります。このまま出力しますか？')) return;
+  const p = await kpSave(true);
+  if (!p) return;
+  await kpLookup((p.meisai || []).map(m => m.nid));
+  kpOutOpen(p);
+}
+
+function kpOutOpen(p) {
+  let dlg = document.getElementById('kpodlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'kpodlg';
+    dlg.innerHTML = `<form method="dialog" class="dlg-one block kp-dlg">
+      <h2>出力（現場へ乾燥機入れの連絡）</h2>
+      <label>宛先</label><div class="kpo-to" id="kpo-to"></div>
+      <p class="hint">専務には毎回、控えが届きます。</p>
+      <label>文面（直せます）</label><textarea id="kpo-text" style="min-height:190px"></textarea>
+      <label>添付する一覧（画像で送ります）</label><div class="kpo-wrap" id="kpo-sheet"></div>
+      <p class="hint">ザイコ2への登録は、書き込みAPIが本番に入ったらまとめて自動で行います。それまでは、樋口さんが今までどおりザイコ2に入力してください。</p>
+      <div class="acts"><button type="button" class="dbtn primary" id="kpo-send">LINE WORKSで送る</button><span class="spacer"></span><button type="button" class="dbtn" id="kpo-close">やめる</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    dlg.querySelector('#kpo-close').onclick = () => dlg.close();
+    dlg.querySelector('#kpo-send').onclick = () => kpOutSend(dlg._p);
+  }
+  dlg._p = p;
+  const to = kpOutTo(p);
+  dlg.querySelector('#kpo-to').innerHTML = KP_PEOPLE.map(n => `<label><input type="checkbox" value="${n}" ${to.includes(n) ? 'checked' : ''}> ${n}</label>`).join('');
+  dlg.querySelector('#kpo-text').value = kpOutText(p);
+  dlg.querySelector('#kpo-sheet').innerHTML = kpOutSheet(p);
+  dlg.querySelector('#kpo-send').disabled = false;
+  dlg.showModal();
+}
+
+async function kpOutSend(p) {
+  const dlg = document.getElementById('kpodlg');
+  const to = [...dlg.querySelectorAll('#kpo-to input:checked')].map(i => i.value);
+  const text = dlg.querySelector('#kpo-text').value.trim();
+  if (!to.length) return toast('宛先を選んでください');
+  if (!text) return toast('文面が空です');
+  const btn = dlg.querySelector('#kpo-send');
+  btn.disabled = true; btn.textContent = '送っています…';
+  try {
+    const canvas = await html2canvas(dlg.querySelector('.kpo-sheet'), { backgroundColor: '#ffffff', scale: 2, logging: false });
+    const png = canvas.toDataURL('image/png').split(',')[1];
+    let res;
+    if (!Store.remote) {   // 試作モード：送らずに出力済にする
+      Object.assign(KP.mem.find(x => x.id === p.id), { output_at: new Date().toISOString(), output_by: '試作', output_to: to.concat('専務（控え）'), zaiko_sync: '待ち' });
+      res = { ok: true, sent: to.concat('専務（控え）'), failed: [] };
+    } else {
+      const { data, error } = await Store.sb.functions.invoke('kiln_output', { body: { plan_id: p.id, text, png, to } });
+      if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
+      res = data;
+    }
+    dlg.close();
+    toast(res.failed && res.failed.length ? `送れなかった人がいます：${res.failed.join('・')}` : `送りました（${res.sent.join('・')}）`);
+    kpLoad();
+  } catch (e) { toast('送れませんでした：' + e.message); }
+  btn.disabled = false; btn.textContent = 'LINE WORKSで送る';
 }

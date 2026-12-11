@@ -716,3 +716,14 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-dlg select:disabled, .kp-dlg input:disabled { opacity: .6; cursor: not-allowed; }
 .kp-dlg .row2 { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 .kp-dlg input[type=date] { min-width: 0; }
+/* 乾燥機の予定：出力（現場への連絡） */
+.kp-outdone { font-style: normal; background: #4A2E1A; color: #F3E6C8; border-radius: 4px; padding: 0 4px; margin-left: 4px; font-size: 10px; }
+#kpodlg { width: min(900px, 96vw); }
+.kpo-to { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.kpo-to label { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ink); margin: 0; min-height: 32px; }
+.kpo-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.kpo-sheet { background: #fff; color: #222; padding: 10px; font-family: Meiryo, sans-serif; width: max-content; min-width: 100%; }
+.kpo-h { font-weight: 800; font-size: 15px; margin-bottom: 6px; }
+.kpo-sheet table { border-collapse: collapse; font-size: 13px; }
+.kpo-sheet th { background: #e9eef2; padding: 4px 8px; border: 1px solid #c9d2d8; }
+.kpo-sheet td { padding: 3px 8px; border: 1px solid #d5dce1; text-align: center; white-space: nowrap; }
