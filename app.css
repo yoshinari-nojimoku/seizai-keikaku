@@ -708,3 +708,11 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
   .keepprint .tk-i > b { font-size: 11pt; }
   .keepprint .tk-b { font-size: 9.5pt; }
 }
+
+/* 乾燥が終わった便（動かせない） */
+.kp-bar.ended { cursor: pointer; opacity: .78; }
+.kp-bar.ended .kp-out::after { content: "・出庫済"; }
+#kp-lock { color: var(--maroon); }
+.kp-dlg select:disabled, .kp-dlg input:disabled { opacity: .6; cursor: not-allowed; }
+.kp-dlg .row2 { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.kp-dlg input[type=date] { min-width: 0; }

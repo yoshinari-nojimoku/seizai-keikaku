@@ -80,13 +80,13 @@ function kpDraw() {
         if (z <= a) continue;
         const cutL = p.date_from < KP.from, cutR = p.date_to > D.add(KP.from, N);
         const lines = (p.body || '').split('\n');
-        h += `<button class="kp-bar ${sec ? 'sec' : ''} ${cutL ? 'cl' : ''} ${cutR ? 'cr' : ''}" data-plan="${esc(p.id)}" title="${esc(p.body)}" ` +
+        h += `<button class="kp-bar ${sec ? 'sec' : ''} ${cutL ? 'cl' : ''} ${cutR ? 'cr' : ''} ${kpEnded(p) ? 'ended' : ''}" data-plan="${esc(p.id)}" title="${esc(p.body)}" ` +
           `style="grid-column:${a + 2} / ${z + 2};grid-row:${row + p._t};background:${KP_COLORS[p.color] || '#fff'}">` +
           `<span class="kp-b1">${esc(lines[0] || '（中身なし）')}${p.done ? ' <i class="kp-done">済</i>' : ''}</span>` +
           (sec ? '' : lines.slice(1, 3).map(l => `<span class="kp-bl">${esc(l)}</span>`).join('')) +
           ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット</span>` : '') +
           (p.idou_sumi ? `<span class="kp-idou">出後の移動先済</span>` : '') +
-          `<span class="kp-out">${D.md(p.date_to)}出</span>${cutR ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
+          `<span class="kp-out">${D.md(p.date_to)}出</span>${cutR || kpEnded(p) ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
       }
       row += nt;
     }
@@ -96,6 +96,10 @@ function kpDraw() {
   const t = box.querySelector('.kp-dh.today');
   if (t) box.querySelector('.kp-scroll').scrollLeft = Math.max(0, t.offsetLeft - 160);
 }
+
+// 終わった便（出庫日が今日以前）は、日付と乾燥機を動かせない（2026-12-12 社長・ゴンスケの助言）。
+// 終了日にKD材へ自動登録するので、あとで終了日を動かすとKD材の登録日とずれるため。中身・色・済などは直せる
+const kpEnded = p => !!(p && p.id && p.date_to <= D.today());
 
 // ---- 予定の窓（足す・直す） ----
 function kpDialog() {
@@ -108,6 +112,7 @@ function kpDialog() {
     <label>乾燥機</label><select id="kp-kiln">${KP_GROUPS.map(g => `<optgroup label="${esc(g.name)}">${g.kilns.map(k => `<option>${esc(k)}</option>`).join('')}</optgroup>`).join('')}</select>
     <div class="row2"><div><label>入庫日</label><input type="date" id="kp-from" required></div><div><label>出庫日</label><input type="date" id="kp-to" required></div></div>
     <p class="hint" id="kp-warn"></p>
+    <p class="hint hide" id="kp-lock">乾燥が終わった便なので、乾燥機と日付は変えられません（KD材の登録日とずれるため）。中身・色・済などは直せます。</p>
     <label>中身</label><textarea id="kp-body" placeholder="例）桧　13〜19㎜系&#10;16山（12/7出）"></textarea>
     <label>色</label><div class="seg" id="kp-color">${Object.keys(KP_COLORS).map(c => `<button type="button" class="dbtn kp-c" data-v="${c}" style="--c:${KP_COLORS[c]}">${c}</button>`).join('')}</div>
     <div class="kp-checks"><label><input type="checkbox" id="kp-done"> 済</label><label><input type="checkbox" id="kp-idou"> 出後の移動先済</label></div>
@@ -195,6 +200,9 @@ function kpOpen(p) {
   dlg.querySelector('#kp-kiln').value = p.kiln;
   dlg.querySelector('#kp-from').value = p.date_from;
   dlg.querySelector('#kp-to').value = p.date_to;
+  const ended = kpEnded(p);
+  for (const id of ['kp-kiln', 'kp-from', 'kp-to']) dlg.querySelector('#' + id).disabled = ended;
+  dlg.querySelector('#kp-lock').classList.toggle('hide', !ended);
   dlg.querySelector('#kp-body').value = p.body || '';
   dlg.querySelector('#kp-done').checked = !!p.done;
   dlg.querySelector('#kp-idou').checked = !!p.idou_sumi;
@@ -218,6 +226,7 @@ async function kpSave() {
   const rec = { kiln: v('kp-kiln'), date_from: v('kp-from'), date_to: v('kp-to'), body: v('kp-body').trim(),
     color: (document.querySelector('#kp-color .kp-c.on') || {}).dataset?.v || '白',
     done: document.getElementById('kp-done').checked, idou_sumi: document.getElementById('kp-idou').checked };
+  if (KP.edit && kpEnded(KP.edit)) Object.assign(rec, { kiln: KP.edit.kiln, date_from: KP.edit.date_from, date_to: KP.edit.date_to });
   if (KP.hasMeisai && KP.meisai.some(m => !KP_NID_OK.test(m.nid))) return toast('赤いNIDに読めない桁（?）が残っています。直すか × で外してください');
   if (KP.hasMeisai) rec.meisai = KP.meisai.map(m => ({ nid: m.nid, idousaki: m.idousaki || '' }));
   if (!rec.date_from || !rec.date_to || rec.date_to <= rec.date_from) return toast('出庫日は入庫日より後にしてください');
@@ -295,6 +304,7 @@ document.addEventListener('pointerdown', ev => {
   if (!bar || ev.button !== 0) return;
   const p = KP.plans.find(x => String(x.id) === bar.dataset.plan);
   if (!p) return;
+  if (kpEnded(p)) { KP.drag = { p, bar, locked: true, x0: ev.clientX, y0: ev.clientY, moved: false }; return; }
   const resize = !!ev.target.closest('.kp-grip');
   KP.drag = { p, bar, resize, x0: ev.clientX, y0: ev.clientY, i0: kpDayIndexAt(ev.clientX), moved: false,
     from: p.date_from, to: p.date_to, kiln: p.kiln, col0: bar.style.gridColumn };
@@ -304,6 +314,10 @@ document.addEventListener('pointermove', ev => {
   const g = KP.drag;
   if (!g) return;
   if (!g.moved && Math.abs(ev.clientX - g.x0) < 5 && Math.abs(ev.clientY - g.y0) < 5) return;
+  if (g.locked) {   // 終わった便：1回だけ知らせて、引くのをやめる
+    if (!g.moved) { g.moved = true; toast('乾燥が終わった便は動かせません（KD材の登録日とずれるため）'); }
+    return;
+  }
   if (!g.moved) {
     g.moved = true; g.bar.classList.add('dragging');
     g.tip = document.createElement('div'); g.tip.className = 'kp-tip'; document.body.appendChild(g.tip);
@@ -335,6 +349,7 @@ document.addEventListener('pointerup', async ev => {
   KP.drag = null;
   if (!g.moved) return;
   KP.justDragged = true; setTimeout(() => { KP.justDragged = false; }, 300);
+  if (g.locked) return;   // 終わった便は何も変えない
   g.tip && g.tip.remove();
   g.bar.classList.remove('dragging');
   const rec = { date_from: g.from, date_to: g.to, kiln: g.kiln };
