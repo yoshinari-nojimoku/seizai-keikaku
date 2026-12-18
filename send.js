@@ -67,7 +67,10 @@ async function buildSheet(key) {
   const [all] = await Promise.all([Store.range(from, to), kLoad()]);
   const range = `${wdText(from)}〜${wdText(to)}`;
   if (key === 'all') {
-    const opts = { from, days: DAYS, lanes: Store.lanes, entries: all, holidays: Store.holidays, stops: Store.stopMap(), editable: false, showAll: false };
+    // 予定が1つもない段（尾鷲・新宮など）は1枚に載せない。そのぶん縦が空き、文字を大きく刷れる（2026-12-18 専務）
+    const used = new Set(all.map(e => e.lane_id));
+    const lanes = Store.lanes.filter(l => l.kind === '工場' || used.has(l.id));
+    const opts = { from, days: DAYS, lanes, entries: all, holidays: Store.holidays, stops: Store.stopMap(), editable: false, showAll: false };
     return { title: `製材計画 ${range}`,
       html: `<div class="sheet"><div class="sheet-head"><b>製材計画</b><span>${range}</span><small>作成 ${now}</small></div>${renderWeekGrid(opts)}${keepPrintHtml(factories().map(f => f.id), true)}</div>` };
   }
@@ -96,6 +99,10 @@ async function sheetPng(html) {
   document.body.appendChild(box);
   try {
     await document.fonts.ready;
+    // A4横（縦横比 1.41）より横長なら、幅を狭めて文字を大きくする（A4に合わせて縮める量が減る）
+    let w = 1600;
+    while (w > 1100 && box.offsetWidth / box.offsetHeight > 1.45) { w -= 100; box.style.width = w + 'px'; }
+    if (w < 1600 && box.offsetWidth / box.offsetHeight < 1.3) box.style.width = (w + 100) + 'px';   // 詰めすぎて縦長になったら1段戻す
     // 印刷しても文字がぼけない解像度（横およそ4800px）
     // ただし縦に長い1枚で画素が増えすぎないよう、約1200万画素までに抑える（A4に刷るには十分）
     const scale = Math.min(3, Math.sqrt(1.2e7 / (box.offsetWidth * box.offsetHeight)));
