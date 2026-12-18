@@ -2,7 +2,7 @@
 //   全体   … 2週分（全部の段）→ 竹中さん
 //   飛鳥   … 2週分の飛鳥の製材スケジュール → 渥美課長
 //   本社   … 2週分の本社の製材スケジュール → 本社製材予定（グループ）
-// 送るときは画面を高い解像度の白黒の画像（PNG）にして、Supabase の works_send から bot専務で送る（2026-11-18 専務）
+// 送るときは画面を高い解像度の白黒の画像（PNG）にし、A4の PDF に包んで、Supabase の works_send から bot専務で送る（2026-11-18 専務・PDFは2026-12-18）
 
 const SEND = { monday: null, test: false };
 const DAYS = 14;   // 送る・印刷する分（2週）
@@ -97,9 +97,8 @@ async function sheetPng(html) {
   try {
     await document.fonts.ready;
     // 印刷しても文字がぼけない解像度（横およそ4800px）
-    // ただし画像の画素が多すぎると LINE WORKS の印刷でプレビューが出ず印刷できない（2026-12-18 専務。
-    // 「取れる時に取っておく」で縦が伸び 4800×1896 になってから）。前と同じ約600万画素までに抑える
-    const scale = Math.min(3, Math.sqrt(6.0e6 / (box.offsetWidth * box.offsetHeight)));
+    // ただし縦に長い1枚で画素が増えすぎないよう、約1200万画素までに抑える（A4に刷るには十分）
+    const scale = Math.min(3, Math.sqrt(1.2e7 / (box.offsetWidth * box.offsetHeight)));
     const canvas = await html2canvas(box, { backgroundColor: '#ffffff', scale, useCORS: true, logging: false });
     // 白黒にする（明るさだけ残す。薄い色は白に寄せて、文字をくっきり）
     const ctx = canvas.getContext('2d');
@@ -115,19 +114,34 @@ async function sheetPng(html) {
   } finally { box.remove(); }
 }
 
+// PNG を A4 1枚の PDF にする（横長なら横向き・縦長なら縦向き。余白 8mm で全体が入る大きさ）
+// LINE WORKS の画像ビューアで印刷できなくなったので、送るのは PDF だけにした（2026-12-18 専務）
+async function pngToPdf(png) {
+  const im = new Image();
+  im.src = 'data:image/png;base64,' + png;
+  await im.decode();
+  const land = im.width >= im.height;
+  const doc = new jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
+  const pw = land ? 297 : 210, ph = land ? 210 : 297, m = 8;
+  const k = Math.min((pw - m * 2) / im.width, (ph - m * 2) / im.height);
+  const w = im.width * k, h = im.height * k;
+  doc.addImage(im, 'PNG', (pw - w) / 2, m, w, h, undefined, 'FAST');
+  return doc.output('datauristring').split(',')[1];
+}
+
 async function sendSheet(key, btn) {
   const sheet = SHEETS.find(s => s.key === key);
   const target = SEND.test ? 'test' : (sheet.target || key);
   const who = SEND.test ? '自分あて（ためし）' : sheet.to;
-  if (!confirm(`「${sheet.name}」を画像にして、${who} へ WORKS で送ります。よろしいですか？`)) return;
+  if (!confirm(`「${sheet.name}」を PDF にして、${who} へ WORKS で送ります。よろしいですか？`)) return;
   const msg = $('sd-msg');
-  btn.disabled = true; msg.textContent = '画像を作っています…';
+  btn.disabled = true; msg.textContent = 'PDFを作っています…';
   try {
     const { title, html } = await buildSheet(key);
-    const png = await sheetPng(html);
+    const pdf = await pngToPdf(await sheetPng(html));
     msg.textContent = '送っています…';
-    if (!Store.remote) { msg.textContent = '試作モードなので送りません（画像は作れました）'; return; }
-    const { data, error } = await Store.sb.functions.invoke('works_send', { body: { target, title, png } });
+    if (!Store.remote) { msg.textContent = '試作モードなので送りません（PDFは作れました）'; window._lastPdf = pdf; return; }
+    const { data, error } = await Store.sb.functions.invoke('works_send', { body: { target, title, pdf } });
     if (error) {
       let m = error.message;
       try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {}
