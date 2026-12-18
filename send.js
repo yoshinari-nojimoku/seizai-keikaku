@@ -13,12 +13,13 @@ const SHEETS = [
   { key: 'queue', name: '生産順', note: '飛鳥・本社の挽く順（全部・白黒）', to: '竹中さん', target: 'takenaka', bw: true },
 ];
 
-// 表示の始まり以降の最初の月曜（金曜に翌週を組むので、金曜から見ていれば翌週になる）
-const nextMonday = d => (D.parse(d).getDay() === 1 ? d : D.add(D.monday(d), 7));
+// 送る2週は「来週の月曜」から（今日が何曜でも来週。画面で来週より先を見ていれば、その週から）
+// 前は画面の始まり（いつも今週の月曜）から取っていて、今週から送っていた（2026-12-18 専務）
+const sendMonday = () => { const nx = D.add(D.monday(D.today()), 7), sc = D.monday(S.from); return sc > nx ? sc : nx; };
 const wdText = d => `${D.md(d)}（${D.wd(d)}）`;
 
 function openSendDlg() {
-  SEND.monday = SEND.monday || nextMonday(S.from);
+  SEND.monday = sendMonday();
   drawSendDlg();
   $('senddlg').showModal();
 }
