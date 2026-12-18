@@ -97,7 +97,10 @@ async function sheetPng(html) {
   try {
     await document.fonts.ready;
     // 印刷しても文字がぼけない解像度（横およそ4800px）
-    const canvas = await html2canvas(box, { backgroundColor: '#ffffff', scale: 3, useCORS: true, logging: false });
+    // ただし画像の画素が多すぎると LINE WORKS の印刷でプレビューが出ず印刷できない（2026-12-18 専務。
+    // 「取れる時に取っておく」で縦が伸び 4800×1896 になってから）。前と同じ約600万画素までに抑える
+    const scale = Math.min(3, Math.sqrt(6.0e6 / (box.offsetWidth * box.offsetHeight)));
+    const canvas = await html2canvas(box, { backgroundColor: '#ffffff', scale, useCORS: true, logging: false });
     // 白黒にする（明るさだけ残す。薄い色は白に寄せて、文字をくっきり）
     const ctx = canvas.getContext('2d');
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
