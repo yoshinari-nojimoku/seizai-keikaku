@@ -440,6 +440,7 @@ dialog::backdrop { background: rgba(30,26,22,.55); }
 .sheet .g-cell.frow { height: auto !important; min-height: 60px; }
 .sheet .card.fcard { max-height: none !important; overflow: visible !important; }
 .sheet .card.fcard.clip::after { display: none; }
+.sheet .card.fcard.thin { max-height: 150px !important; overflow: hidden !important; }
 .sheet .g-cell[data-lane]:hover, .sheet .g-stop[data-stop-lane]:hover { background: inherit; }
 /* 工場1週の1枚は大きく */
 .sheet.one .grid { grid-template-columns: 110px repeat(var(--cols), minmax(0, 1fr)); }

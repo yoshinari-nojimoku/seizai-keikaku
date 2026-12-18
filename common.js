@@ -159,7 +159,9 @@ function renderWeekGrid({ from, days = 7, lanes, entries, holidays = {}, stops =
     for (const e of cards) {
       const c1 = Math.max(0, D.diff(from, e.date_from) * 2 + (daily ? 0 : fh(e))) + 2;
       const c2 = Math.min(days * 2 - 1, D.diff(from, e.date_to) * 2 + (daily ? 1 : th(e))) + 3;
-      html += `<div class="${cardClass(e)}${factory ? ' fcard' : ''}" data-id="${e.id}" style="grid-row:${row + e._track};grid-column:${c1} / ${c2}">${cardInner(e, from, to, daily)}</div>`;
+      // 半日分しか見えない細いカードは、印刷で文字が1字ずつ折り返して段が縦に伸びる（2026-12-18 専務）→ thin で頭だけ見せる
+      const thin = factory && c2 - c1 <= 1 ? ' thin' : '';
+      html += `<div class="${cardClass(e)}${factory ? ' fcard' : ''}${thin}" data-id="${e.id}" style="grid-row:${row + e._track};grid-column:${c1} / ${c2}">${cardInner(e, from, to, daily)}</div>`;
     }
     row += n;
   }
