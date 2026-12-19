@@ -15,7 +15,9 @@ const KP_COLORS = { '桧': '#F6B26B', '杉': '#A6DCF5', '段取り済': '#ECA3BD
 const KP_DAYS = { '3号': 6, '飛鳥': 6, '6号': 7, '7号': 12 };
 const kpDefaultDays = k => KP_DAYS[k] || (k.includes('セカンド') ? 90 : 6);
 
-const KP = { from: D.add(D.monday(D.today()), -7), days: Number(localStorage.getItem('kp-days') || 28), plans: [], mem: null, error: '', edit: null };
+// 見る幅：4週（28日）か2か月（9週＝63日。スプシと同じくらい見渡せる幅・2026-12-19 専務）。前の「8週」(56)は2か月に読み替える
+const KP_WIDE = 63;
+const KP = { from: D.add(D.monday(D.today()), -7), days: (n => (n === 56 ? KP_WIDE : n))(Number(localStorage.getItem('kp-days') || 28)), plans: [], mem: null, error: '', edit: null };
 
 async function kpLoad() {
   const box = document.getElementById('kp-box');
@@ -50,11 +52,13 @@ function kpDraw() {
   const tools = `<div class="kp-tools"><b class="dg kp-title">乾燥機の予定</b>` +
     `<button class="btn" data-kp="prev">◀ 2週前</button><button class="btn" data-kp="today">今日</button><button class="btn" data-kp="next">2週後 ▶</button>` +
     `<span class="kp-range">${D.md(KP.from)}〜${D.md(D.add(KP.from, N - 1))}</span>` +
-    `<button class="btn ${N === 28 ? 'on' : ''}" data-kp="w4">4週</button><button class="btn ${N === 56 ? 'on' : ''}" data-kp="w8">8週</button>` +
+    `<button class="btn ${N === 28 ? 'on' : ''}" data-kp="w4">4週</button><button class="btn ${N === KP_WIDE ? 'on' : ''}" data-kp="w8">2か月</button>` +
     `<span class="kp-hint">空いたマスを押すと予定を足せます。バーを押すと直せます。</span></div>`;
   if (KP.error) { box.innerHTML = tools + `<div class="block msg">${esc(KP.error)}</div>`; return; }
-  const cols = `grid-template-columns: 118px repeat(${N}, minmax(30px, 1fr))`;
-  let h = `<div class="kp-scroll block"><div class="kp-grid" style="${cols}">`;
+  // 2か月のときは1日の幅を細くして、ふつうの画面幅で横に動かさずに見渡せるようにする
+  const wide = N > 40;
+  const cols = `grid-template-columns: ${wide ? 112 : 118}px repeat(${N}, minmax(${wide ? 20 : 30}px, 1fr))`;
+  let h = `<div class="kp-scroll block"><div class="kp-grid ${wide ? 'wide' : ''}" style="${cols}">`;
   // 見出し：月日・曜日
   h += `<div class="kp-corner" style="grid-row: 1 / span 2">乾燥機</div>`;
   days.forEach((d, i) => {
@@ -287,7 +291,7 @@ document.addEventListener('click', ev => {
     if (a === 'prev') KP.from = D.add(KP.from, -14);
     if (a === 'next') KP.from = D.add(KP.from, 14);
     if (a === 'today') KP.from = D.add(D.monday(D.today()), -7);
-    if (a === 'w4' || a === 'w8') { KP.days = a === 'w4' ? 28 : 56; try { localStorage.setItem('kp-days', KP.days); } catch (e) {} }
+    if (a === 'w4' || a === 'w8') { KP.days = a === 'w4' ? 28 : KP_WIDE; try { localStorage.setItem('kp-days', KP.days); } catch (e) {} }
     return kpLoad();
   }
   const bar = ev.target.closest('[data-plan]');

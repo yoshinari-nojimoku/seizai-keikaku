@@ -598,6 +598,11 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-title { font-size: 20px; margin-right: 8px; }
 .kp-range { font-weight: 800; margin: 0 4px; }
 .kp-hint { font-size: 12px; font-weight: 700; opacity: .85; }
+/* 2か月の見渡し：字を少し小さく・バーの内側を詰める */
+.kp-grid.wide { font-size: 11px; }
+.kp-grid.wide .kp-dh, .kp-grid.wide .kp-wd { font-size: 10px; }
+.kp-grid.wide .kp-kiln { font-size: 11px; white-space: nowrap; }
+.kp-grid.wide .kp-bar { padding: 2px 4px; }
 .kp-scroll { overflow-x: auto; padding: 0; }
 .kp-grid { display: grid; min-width: max-content; grid-auto-rows: minmax(30px, auto); font-size: 12px; background: var(--paper); }
 .kp-corner, .kp-kiln { position: sticky; left: 0; z-index: 3; background: var(--head); border-right: 2px solid var(--line); font-weight: 800; color: var(--ink);

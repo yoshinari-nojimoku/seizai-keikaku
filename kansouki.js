@@ -31,6 +31,9 @@ function ksSample() {
 const KILN_SITE = { '7号': '第2倉庫', '6号': '第2倉庫', '倉庫セカンド': '第2倉庫', '3号': '本社', '1号': '本社', '本社除湿': '本社',
   '飛鳥': '飛鳥工場', '飛鳥セカンド': '飛鳥工場', '鮒田セカンド': '鮒田工場', 'エフバイオス': 'エフバイオス', '配送センター除湿': '配送センター' };
 const SITE_ORDER = ['本社', '第2倉庫', '飛鳥工場', '鮒田工場', 'エフバイオス', '配送センター'];
+// セカンドの号機の名前と置き場所（0〜3号＝飛鳥／4〜6号＝鮒田／7〜9号＝倉庫。予定表の行と同じ名前）
+const ksSecName = i => (i < 4 ? '飛鳥セカンド' : i < 7 ? '鮒田セカンド' : '倉庫セカンド') + i + '号';
+const ksSecSite = i => (i < 4 ? '飛鳥工場' : i < 7 ? '鮒田工場' : '第2倉庫');
 
 async function ksLoad() {
   const box = $('kansouki-view');
@@ -84,13 +87,20 @@ function ksDraw() {
     return;
   }
   const today = D.today();
-  const kilns = (KS.data.kilns || []).map(k => ({ ...k, site: k.koujou || KILN_SITE[k.name] || 'そのほか' }));
+  let kilns = (KS.data.kilns || []).map(k => ({ ...k, site: k.koujou || KILN_SITE[k.name] || 'そのほか' }));
+  // セカンド0〜9号は、号機ごとのカードを先に並べておく（空いている号機も「空き」で見えるように）
+  for (let i = 0; i <= 9; i++) kilns.push({ name: ksSecName(i), site: ksSecSite(i) });
   const byKiln = {};
   for (const b of KS.data.batches || []) {
-    const name = b.kansouki;
+    // ザイコ2ではセカンドは乾燥機「その他」で、号機はプログラム欄（例「鮒田セカンド4号」「セカンド9号」）に入っている
+    const sec = String(b.program || '').match(/セカンド\s*([0-9０-９])\s*号/);
+    const n = sec ? Number(String(sec[1]).replace(/[０-９]/, c => '０１２３４５６７８９'.indexOf(c))) : -1;
+    const name = n >= 0 ? ksSecName(n) : b.kansouki;
     if (!kilns.some(k => k.name === name)) kilns.push({ name, site: b.koujou || KILN_SITE[name] || 'そのほか' });
     (byKiln[name] = byKiln[name] || []).push({ ...b, st: ksStatus(b, today) });
   }
+  // 号機に振り分けたあと、中身の無い「その他」と号機なしのセカンドの名前は出さない
+  kilns = kilns.filter(k => byKiln[k.name] || !['その他', '倉庫セカンド', '飛鳥セカンド', '鮒田セカンド'].includes(k.name));
   const sites = [...new Set(kilns.map(k => k.site))].sort((a, b) => (SITE_ORDER.indexOf(a) + 99) % 99 - (SITE_ORDER.indexOf(b) + 99) % 99);
   let nNow = 0, nFree = 0;
   const outSoon = [];
