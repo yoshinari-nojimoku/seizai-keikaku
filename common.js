@@ -102,18 +102,24 @@ function cardClass(e) {
   return ['card', speciesOf(e.body), stop, e.status === '済' ? 'done' : '', e.status === '中止' ? 'cancel' : '', e.color ? 'hl' : ''].join(' ');
 }
 
+// 隠した日を除いた、表に出す日の並び
+const shownDays = (from, days, hidden) => Array.from({ length: days }, (_, i) => D.add(from, i)).filter(d => !hidden.has(d));
+const hideBtn = d => `<button class="g-hide" data-hide-day="${d}" title="${D.md(d)}（${D.wd(d)}）を隠す" aria-label="${D.md(d)}を隠す">×</button>`;
+
 // 週表（段×日）。1日を午前・午後の2マスに分ける。何週でも横に1枚でつなげる
 // editable なら空いたマスを押してカードを足せる
-function renderWeekGrid({ from, days = 7, lanes, entries, holidays = {}, stops = {}, editable = false, showAll = false }) {
+function renderWeekGrid({ from, days = 7, lanes, entries, holidays = {}, stops = {}, editable = false, showAll = false, hidden = new Set() }) {
   const to = D.add(from, days - 1);
-  const inRange = entries.filter(e => e.date_from <= to && e.date_to >= from);
+  // hidden＝「×」で隠した日（予定表の画面だけ。印刷・送る画像は渡さないので全部の日が出る）
+  const dayList = shownDays(from, days, hidden);
+  const inRange = entries.filter(e => dayList.some(d => e.date_from <= d && e.date_to >= d));
   const ls = visibleLanes(lanes, inRange, showAll);
-  const dayList = Array.from({ length: days }, (_, i) => D.add(from, i));
-  const wk = i => (i > 0 && D.parse(dayList[i]).getDay() === 1 ? ' wk' : '');   // 週の変わり目（月曜の左）に太い線
-  let html = `<div class="grid" style="--cols:${days * 2}">`;
+  const cut = i => dayList[i] !== (i ? D.add(dayList[i - 1], 1) : from);   // 左どなりに隠した日がある
+  const wk = i => (i > 0 && D.monday(dayList[i]) !== D.monday(dayList[i - 1]) ? ' wk' : '');   // 週の変わり目（月曜の左）に太い線
+  let html = `<div class="grid" style="--cols:${dayList.length * 2}">`;
   html += `<div class="g-corner" style="grid-row:1 / span 2">${D.md(from)}〜${D.md(to)}</div>`;
   dayList.forEach((d, i) => {
-    html += `<div class="g-day ${dayClass(d, holidays)}${wk(i)}" style="grid-row:1;grid-column:${i * 2 + 2} / span 2">${D.md(d)}<small>${D.wd(d)}${holidays[d] ? '・' + esc(holidays[d]) : ''}</small></div>`;
+    html += `<div class="g-day ${dayClass(d, holidays)}${wk(i)}${cut(i) ? ' cut' : ''}" style="grid-row:1;grid-column:${i * 2 + 2} / span 2">${D.md(d)}<small>${D.wd(d)}${holidays[d] ? '・' + esc(holidays[d]) : ''}</small>${editable ? hideBtn(d) : ''}</div>`;
     HALF.forEach((h, k) => {
       html += `<div class="g-half ${dayClass(d, holidays)}${k ? ' pm' : wk(i)}" style="grid-row:2;grid-column:${i * 2 + 2 + k}">${h}</div>`;
     });
@@ -157,8 +163,10 @@ function renderWeekGrid({ from, days = 7, lanes, entries, holidays = {}, stops =
       });
     }
     for (const e of cards) {
-      const c1 = Math.max(0, D.diff(from, e.date_from) * 2 + (daily ? 0 : fh(e))) + 2;
-      const c2 = Math.min(days * 2 - 1, D.diff(from, e.date_to) * 2 + (daily ? 1 : th(e))) + 3;
+      // 見えている日の中での始まりと終わり（始まり・終わりの日を隠しているときは、となりの見えている日の端まで）
+      const a = dayList.findIndex(d => d >= e.date_from), z = dayList.findLastIndex(d => d <= e.date_to);
+      const c1 = a * 2 + (!daily && dayList[a] === e.date_from ? fh(e) : 0) + 2;
+      const c2 = z * 2 + (!daily && dayList[z] === e.date_to ? th(e) : 1) + 3;
       // 半日分しか見えない細いカードは、印刷で文字が1字ずつ折り返して段が縦に伸びる（2026-12-18 専務）→ thin で頭だけ見せる
       const thin = factory && c2 - c1 <= 1 ? ' thin' : '';
       html += `<div class="${cardClass(e)}${factory ? ' fcard' : ''}${thin}" data-id="${e.id}" style="grid-row:${row + e._track};grid-column:${c1} / ${c2}">${cardInner(e, from, to, daily)}</div>`;
@@ -170,15 +178,14 @@ function renderWeekGrid({ from, days = 7, lanes, entries, holidays = {}, stops =
 }
 
 // スマホ用：日ごとの一覧
-function renderDayList({ from, days, lanes, entries, holidays = {}, stops = {}, editable = false }) {
+function renderDayList({ from, days, lanes, entries, holidays = {}, stops = {}, editable = false, hidden = new Set() }) {
   const byId = Object.fromEntries(lanes.map(l => [l.id, l]));
   let html = '<div class="daylist">';
-  for (let i = 0; i < days; i++) {
-    const d = D.add(from, i);
+  for (const d of shownDays(from, days, hidden)) {
     const todays = entries.filter(e => e.date_from <= d && e.date_to >= d)
       .sort((a, b) => (byId[a.lane_id]?.sort ?? 999) - (byId[b.lane_id]?.sort ?? 999) || startKey(a).localeCompare(startKey(b)));
     html += `<section class="dl-day ${dayClass(d, holidays)}"><h3>${D.md(d)}<small>（${D.wd(d)}）${holidays[d] ? esc(holidays[d]) : ''}</small>` +
-      (editable ? `<button class="dl-add" data-date="${d}">＋</button>` : '') + '</h3>';
+      (editable ? `<button class="dl-add" data-date="${d}">＋</button>${hideBtn(d)}` : '') + '</h3>';
     const stopNames = lanes.filter(l => l.kind === '工場').map(l => {
       const a = stops[`${l.id}|${d}|0`], p = stops[`${l.id}|${d}|1`];
       return a || p ? `${esc(l.name)}：${esc(a || p)}（${a && p ? '1日' : a ? '午前' : '午後'}）` : '';

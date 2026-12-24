@@ -78,9 +78,37 @@ async function load() {
   draw();
 }
 
+// 日を1日ずつ隠す（2026-12-25 専務「連休があると見づらい」）。このパソコン・スマホだけの見え方で、予定は消えない
+const HID = new Set((() => { try { return JSON.parse(localStorage.getItem('sk-hidden') || '[]'); } catch (e) { return []; } })()
+  .filter(d => d >= D.add(D.today(), -60)));   // 古い日付はためない
+const saveHid = () => { try { localStorage.setItem('sk-hidden', JSON.stringify([...HID])); } catch (e) {} };
+const hidInRange = () => [...HID].filter(d => d >= S.from && d <= D.add(S.from, S.days - 1)).sort();
+function hidBar() {
+  const hs = hidInRange();
+  if (!hs.length) return '';
+  const shown = shownDays(S.from, S.days, HID);
+  // 隠した日の中にすっぽり入って、表から見えなくなった予定がある日には印を付ける
+  const lost = S.entries.filter(e => !shown.some(d => e.date_from <= d && e.date_to >= d));
+  return `<div class="hidbar noprint"><b>隠している日</b>${hs.map(d => {
+    const n = lost.filter(e => e.date_from <= d && e.date_to >= d).length;
+    return `<button data-show-day="${d}" title="押すと、この日をまた出す">${D.md(d)}（${D.wd(d)}）${n ? `<i>予定${n}件</i>` : ''}</button>`;
+  }).join('')}<button class="all" data-show-day="all">全部出す</button></div>`;
+}
+function hideDay(d) {
+  if (shownDays(S.from, S.days, HID).length <= 1) { toast('最後の1日は隠せません'); return; }
+  HID.add(d); saveHid(); closeCardPop(); draw();
+}
+function showDay(d) {
+  (d === 'all' ? hidInRange() : [d]).forEach(x => HID.delete(x));
+  saveHid(); closeCardPop(); draw();
+}
+
+const hiddenNow = () => (shownDays(S.from, S.days, HID).length ? HID : new Set());
 function draw() {
-  const opts = { from: S.from, days: S.days, lanes: Store.lanes, entries: S.entries, holidays: Store.holidays, stops: Store.stopMap(), editable: true, showAll: S.showAll };
-  main.innerHTML = `<div class="weeks"><div class="week block">${renderWeekGrid(opts)}</div></div>${renderDayList(opts).replace(/class="dl-day /g, 'class="dl-day block ')}`;
+  // 1週もどる・すすむで、隠した日ばかりの週に来たら、その週は全部出す
+  const hidden = hiddenNow();
+  const opts = { from: S.from, days: S.days, lanes: Store.lanes, entries: S.entries, holidays: Store.holidays, stops: Store.stopMap(), editable: true, showAll: S.showAll, hidden };
+  main.innerHTML = `${hidden.size ? hidBar() : ''}<div class="weeks"><div class="week block">${renderWeekGrid(opts)}</div></div>${renderDayList(opts).replace(/class="dl-day /g, 'class="dl-day block ')}`;
   fitFactoryRows(main);
   if (RZ.sel) selectCard(main.querySelector(`.weeks .card[data-id="${RZ.sel}"]`));   // 描き直しても選んだカードはそのまま
 }
@@ -106,9 +134,10 @@ function selectCard(card) {
 
 // 表の半日マス（見出しの午前・午後）を左から順に {day, half, left, right}
 function slotCells() {
+  const ds = shownDays(S.from, S.days, hiddenNow());
   return [...main.querySelectorAll('.weeks .g-half')].map((el, i) => {
     const r = el.getBoundingClientRect();
-    return { day: D.add(S.from, Math.floor(i / 2)), half: i % 2, left: r.left, right: r.right, idx: i };
+    return { day: ds[Math.floor(i / 2)], half: i % 2, left: r.left, right: r.right, idx: i };
   });
 }
 
@@ -120,9 +149,10 @@ function rzMove(ev) {
   if (d.daily) i = Math.floor(i / 2) * 2 + 1;   // 工場以外の段は1日単位（その日の午後まで）
   i = Math.max(i, d.min);
   const c = d.cells[i];
-  d.end = { day: c.day, half: c.half };
+  // 今の終わりの所なら元のまま（終わりの日を隠しているとき、触っただけで縮まないように）
+  d.end = i === d.home ? { day: d.e.date_to, half: th(d.e) } : { day: c.day, half: c.half };
   d.card.style.gridColumnEnd = String(i + 3);
-  d.tip.textContent = `${D.md(c.day)}（${D.wd(c.day)}）${d.daily ? '' : HALF[c.half]}まで`;
+  d.tip.textContent = `${D.md(d.end.day)}（${D.wd(d.end.day)}）${d.daily ? '' : HALF[d.end.half]}まで`;
   d.tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 170) + 'px';
   d.tip.style.top = (ev.clientY - 40) + 'px';
 }
@@ -204,12 +234,14 @@ main.addEventListener('pointerdown', ev => {
   const daily = !lane || lane.kind !== '工場';
   const cells = slotCells();
   // 始まりより前には縮められない（始まりが表より前なら、表の左端まで）
-  const startIdx = D.diff(S.from, e.date_from) * 2 + (daily ? 1 : fh(e));
+  const first = cells.findIndex(c => c.day + c.half >= e.date_from + (daily ? 0 : fh(e)));
+  const startIdx = daily ? first + 1 : first;
+  const home = cells.findLastIndex(c => c.day + c.half <= e.date_to + (daily ? 1 : th(e)));
   const tip = document.createElement('div');
   tip.className = 'rz-tip';
   document.body.appendChild(tip);
   document.body.classList.add('rz-on');
-  RZ.drag = { e, card, daily, cells, min: Math.max(daily ? 1 : 0, startIdx), end: null, tip };
+  RZ.drag = { e, card, daily, cells, min: Math.max(daily ? 1 : 0, startIdx), home, end: null, tip };
   grip.setPointerCapture(ev.pointerId);
   rzMove(ev);
 });
@@ -325,6 +357,10 @@ function openCard(e) {
 }
 main.addEventListener('click', ev => {
   if (ev.target.closest('.c-grip')) return;   // つまみを引いた後のクリックは無視
+  const hd = ev.target.closest('[data-hide-day]');
+  if (hd) { hideDay(hd.dataset.hideDay); return; }
+  const sd = ev.target.closest('[data-show-day]');
+  if (sd) { showDay(sd.dataset.showDay); return; }
   const card = ev.target.closest('.card[data-id]');
   if (!card) selectCard(null);
   if (card) {

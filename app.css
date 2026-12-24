@@ -784,3 +784,16 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 #kansouki-view .ks-head .gb-title { font-size: 22px; }
 #kansouki-view .ks-head .bigbtn { padding: 8px 20px; font-size: 15px; }
 @media (max-width: 1600px) { .kp-grid.wide .kp-bar { font-size: 12px; } }
+
+/* 予定表の日を1日ずつ隠す（2026-12-25 専務「連休があると見づらい」） */
+.g-day { position: relative; }
+.g-hide { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(74,46,26,.12);
+  color: var(--burn); font-size: 15px; font-weight: 800; line-height: 20px; cursor: pointer; }
+.g-hide:hover { background: var(--maroon); color: #fff; }
+.dl-day .g-hide { position: static; width: 32px; height: 32px; margin-left: 8px; font-size: 18px; }
+.g-day.cut::before { content: ''; position: absolute; left: -2px; top: 0; bottom: 0; border-left: 4px dotted var(--maroon); }   /* ここに隠した日がある */
+.hidbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; color: var(--cream); font-size: 14px; }
+.hidbar button { border: 1.5px solid var(--cream); background: transparent; color: var(--cream); border-radius: 999px; padding: 3px 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+.hidbar button:hover, .hidbar .all { background: var(--cream); color: var(--burn); }
+.hidbar i { font-style: normal; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--maroon); color: #fff; font-size: 12px; }
+@media print { .g-hide, .hidbar { display: none !important; } }
