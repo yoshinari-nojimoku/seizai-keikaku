@@ -538,7 +538,7 @@ const kpSite = k => KP_SITE[k] || (k.startsWith('飛鳥セカンド') ? '飛鳥�
 const KP_PEOPLE = ['樋口健吾', '中野敦生', '東裕貴', '渥美勲', '木村明利'];
 const KP_BY_PLACE = { '配送センター': '東裕貴', '飛鳥工場': '渥美勲', '本社': '木村明利' };
 const kpMd = d => `${D.md(d)}(${D.wd(d)})`;
-const kpSign = () => { const e = (Store.user && Store.user.email) || ''; return e.startsWith('higuchi') ? '樋口' : '専務'; };
+const kpSign = () => { const e = (Store.user && Store.user.email) || ''; return e.startsWith('higuchi') ? '樋口' : e.startsWith('nobutaka') ? '社長' : '専務'; };
 
 function kpOutPlaces(p) {   // 材の置き場（G材のもの）→ 山数
   const c = {};
