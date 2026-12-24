@@ -66,14 +66,18 @@ document.addEventListener('click', ev => {
 function onQueueSynced() { if (S.tab === 'sched') load(); }
 
 // ---- 予定表 ----
+let loadNo = 0;
 async function load() {
-  const to = D.add(S.from, S.days - 1);
+  const no = ++loadNo;
+  const to = D.add(S.from, spanDays() - 1);
   $('range').textContent = `${D.md(S.from)}〜${D.md(to)}`;
   $('w1').classList.toggle('on', S.days === 7);
   $('w2').classList.toggle('on', S.days === 14);
   $('showall').classList.toggle('on', S.showAll);
   try {
-    S.entries = await Store.range(S.from, to);
+    const rows = await Store.range(S.from, to);
+    if (no !== loadNo) return;   // 続けて押したとき、古い読み込みで上書きしない
+    S.entries = rows;
   } catch (e) { main.innerHTML = `<div class="block msg">${esc(e.message)}</div>`; return; }
   draw();
 }
@@ -82,11 +86,17 @@ async function load() {
 const HID = new Set((() => { try { return JSON.parse(localStorage.getItem('sk-hidden') || '[]'); } catch (e) { return []; } })()
   .filter(d => d >= D.add(D.today(), -60)));   // 古い日付はためない
 const saveHid = () => { try { localStorage.setItem('sk-hidden', JSON.stringify([...HID])); } catch (e) {} };
-const hidInRange = () => [...HID].filter(d => d >= S.from && d <= D.add(S.from, S.days - 1)).sort();
+// 1週＝7日・2週＝14日を、隠した日を除いて数える。隠した分だけ先の日まで出す（2026-12-25 専務）
+function spanDays() {
+  let n = 0, i = 0;
+  while (n < S.days) { if (!HID.has(D.add(S.from, i))) n++; i++; }
+  return i;
+}
+const hidInRange = () => [...HID].filter(d => d >= S.from && d <= D.add(S.from, spanDays() - 1)).sort();
 function hidBar() {
   const hs = hidInRange();
   if (!hs.length) return '';
-  const shown = shownDays(S.from, S.days, HID);
+  const shown = shownDays(S.from, spanDays(), HID);
   // 隠した日の中にすっぽり入って、表から見えなくなった予定がある日には印を付ける
   const lost = S.entries.filter(e => !shown.some(d => e.date_from <= d && e.date_to >= d));
   return `<div class="hidbar noprint"><b>隠している日</b>${hs.map(d => {
@@ -95,20 +105,16 @@ function hidBar() {
   }).join('')}<button class="all" data-show-day="all">全部出す</button></div>`;
 }
 function hideDay(d) {
-  if (shownDays(S.from, S.days, HID).length <= 1) { toast('最後の1日は隠せません'); return; }
-  HID.add(d); saveHid(); closeCardPop(); draw();
+  HID.add(d); saveHid(); closeCardPop(); draw(); load();   // すぐ隠して、増えた先の日の予定を読み直す
 }
 function showDay(d) {
   (d === 'all' ? hidInRange() : [d]).forEach(x => HID.delete(x));
-  saveHid(); closeCardPop(); draw();
+  saveHid(); closeCardPop(); draw(); load();
 }
 
-const hiddenNow = () => (shownDays(S.from, S.days, HID).length ? HID : new Set());
 function draw() {
-  // 1週もどる・すすむで、隠した日ばかりの週に来たら、その週は全部出す
-  const hidden = hiddenNow();
-  const opts = { from: S.from, days: S.days, lanes: Store.lanes, entries: S.entries, holidays: Store.holidays, stops: Store.stopMap(), editable: true, showAll: S.showAll, hidden };
-  main.innerHTML = `${hidden.size ? hidBar() : ''}<div class="weeks"><div class="week block">${renderWeekGrid(opts)}</div></div>${renderDayList(opts).replace(/class="dl-day /g, 'class="dl-day block ')}`;
+  const opts = { from: S.from, days: spanDays(), lanes: Store.lanes, entries: S.entries, holidays: Store.holidays, stops: Store.stopMap(), editable: true, showAll: S.showAll, hidden: HID };
+  main.innerHTML = `${hidBar()}<div class="weeks"><div class="week block">${renderWeekGrid(opts)}</div></div>${renderDayList(opts).replace(/class="dl-day /g, 'class="dl-day block ')}`;
   fitFactoryRows(main);
   if (RZ.sel) selectCard(main.querySelector(`.weeks .card[data-id="${RZ.sel}"]`));   // 描き直しても選んだカードはそのまま
 }
@@ -134,7 +140,7 @@ function selectCard(card) {
 
 // 表の半日マス（見出しの午前・午後）を左から順に {day, half, left, right}
 function slotCells() {
-  const ds = shownDays(S.from, S.days, hiddenNow());
+  const ds = shownDays(S.from, spanDays(), HID);
   return [...main.querySelectorAll('.weeks .g-half')].map((el, i) => {
     const r = el.getBoundingClientRect();
     return { day: ds[Math.floor(i / 2)], half: i % 2, left: r.left, right: r.right, idx: i };
@@ -395,8 +401,10 @@ main.addEventListener('click', ev => {
 });
 
 // ◀ ▶＝1日ずつ（金曜に翌週を組むので、金曜から見られるように）／◀◀ ▶▶＝1週ずつ
-$('prev').onclick = () => { S.from = D.add(S.from, -1); load(); };
-$('next').onclick = () => { S.from = D.add(S.from, 1); load(); };
+// 1日ずつのときは、隠した日を飛ばす
+const stepDay = n => { do S.from = D.add(S.from, n); while (HID.has(S.from)); load(); };
+$('prev').onclick = () => stepDay(-1);
+$('next').onclick = () => stepDay(1);
 $('prevw').onclick = () => { S.from = D.add(S.from, -7); load(); };
 $('nextw').onclick = () => { S.from = D.add(S.from, 7); load(); };
 $('today').onclick = () => { S.from = D.monday(D.today()); load(); };
