@@ -716,8 +716,7 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 }
 
 /* 乾燥が終わった便（動かせない） */
-.kp-bar.ended { cursor: pointer; opacity: .78; }
-.kp-bar.ended .kp-out::after { content: "・出庫済"; }
+.kp-bar.ended { cursor: pointer; }
 #kp-lock { color: var(--maroon); }
 .kp-dlg select:disabled, .kp-dlg input:disabled { opacity: .6; cursor: not-allowed; }
 .kp-dlg .row2 { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
@@ -749,3 +748,39 @@ body.rz-on, body.rz-on * { cursor: ew-resize !important; user-select: none; }
 .kp-dlg .kp-sg label.kp-pick { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 14px; border: 2px solid var(--plus); border-radius: 999px; text-decoration: none; background: var(--paper); }
 .kp-dlg .acts { flex-wrap: wrap; row-gap: 8px; }
 .kp-dlg .acts .dbtn { white-space: nowrap; }
+
+/* 乾燥機の予定表をスプシのように見やすく（2026-12-24 専務）：白い地・角ばったバーをマスいっぱいに・はっきりした字を真ん中に・中身は省かず全部 */
+.kp-grid, .kp-grid.wide { background: #fff; font-family: 'Meiryo', 'Hiragino Sans', sans-serif; font-size: 13px; }
+.kp-corner, .kp-kiln { background: #fff; border-right: 2px solid #8a8a8a; color: #111; font-weight: 700; justify-content: center; text-align: center; }
+.kp-corner { background: #CFE2F3; border-bottom: 2px solid #8a8a8a; }
+.kp-kiln, .kp-grid.wide .kp-kiln { flex-direction: column; font-size: 14px; border-bottom: 1px solid #c4c4c4; min-height: 66px; }
+.kp-kiln small { font-size: 11px; font-weight: 400; color: #555; }
+.kp-kiln.sec, .kp-grid.wide .kp-kiln.sec { font-size: 11px; min-height: 26px; padding: 2px 4px; white-space: nowrap; }
+.kp-dh, .kp-wd { background: #CFE2F3; color: #111; font-weight: 700; border-left: 1px solid #b7c9d9; }
+.kp-dh, .kp-grid.wide .kp-dh { font-size: 12px; display: flex; flex-direction: column; justify-content: flex-end; }
+.kp-wd, .kp-grid.wide .kp-wd { font-size: 11px; border-bottom: 2px solid #8a8a8a; }
+.kp-dh small { font-size: 11px; color: #0B5394; white-space: nowrap; }
+.kp-wd.sun { color: #D00000; }
+.kp-dh.off, .kp-wd.off { background: #B4D0EA; }
+.kp-dh.today, .kp-wd.today { background: #FF3DF2; color: #111; }
+.kp-cell { border-left: 1px solid #d9d9d9; border-bottom: 1px solid #c4c4c4; }
+.kp-cell.today { box-shadow: inset 2px 0 0 #FF3DF2, inset -2px 0 0 #FF3DF2; }
+.kp-kiln.gtop, .kp-cell.gtop { border-top: 2px solid #8a8a8a; }
+.kp-bar, .kp-grid.wide .kp-bar { margin: 1px 0; border: 1.5px solid #222; border-radius: 0; padding: 3px 5px; font-family: inherit; font-size: 13px; line-height: 1.35; font-weight: 700; color: #111;
+  text-align: center; align-items: center; justify-content: center; gap: 0; }
+.kp-grid.wide .kp-bar { font-size: 13px; }
+.kp-b1, .kp-bl { font-weight: 700; white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: 100%; }
+.kp-lots { font-size: 11px; font-weight: 400; color: #444; }
+.kp-out, .kp-bar .kp-out { position: static; background: none; padding: 0; font-size: 11px; color: #333; }
+.kp-idou { font-size: 11px; }
+.kp-bar.sec, .kp-grid.wide .kp-bar.sec { justify-content: center; gap: 14px; font-size: 12px; padding: 0 6px; }
+.kp-bar.sec .kp-b1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-bar.sec .kp-out { margin-left: 0; white-space: nowrap; }
+/* 右端のつまみは、マウスを乗せたときだけ線を見せる（指で使う画面では出したまま） */
+@media (hover: hover) { .kp-grip { opacity: 0; } .kp-bar:hover .kp-grip { opacity: 1; } }
+/* 予定表が1画面に入るように、乾燥機の部屋の見出しは低くする */
+#kansouki-view .ks-head { grid-template-columns: auto 1fr auto; padding: 8px 14px; margin-bottom: 10px; }
+#kansouki-view .ks-head .gb-ill { width: 84px; height: auto; }
+#kansouki-view .ks-head .gb-title { font-size: 22px; }
+#kansouki-view .ks-head .bigbtn { padding: 8px 20px; font-size: 15px; }
+@media (max-width: 1600px) { .kp-grid.wide .kp-bar { font-size: 12px; } }

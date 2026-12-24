@@ -57,20 +57,20 @@ function kpDraw() {
   if (KP.error) { box.innerHTML = tools + `<div class="block msg">${esc(KP.error)}</div>`; return; }
   // 2か月のときは1日の幅を細くして、ふつうの画面幅で横に動かさずに見渡せるようにする
   const wide = N > 40;
-  const cols = `grid-template-columns: ${wide ? 112 : 118}px repeat(${N}, minmax(${wide ? 20 : 30}px, 1fr))`;
+  const cols = `grid-template-columns: ${wide ? 112 : 118}px repeat(${N}, minmax(${wide ? 20 : 30}px, 1fr));min-width:${wide ? 112 + N * 20 : 118 + N * 30}px`;
   let h = `<div class="kp-scroll block"><div class="kp-grid ${wide ? 'wide' : ''}" style="${cols}">`;
   // 見出し：月日・曜日
   h += `<div class="kp-corner" style="grid-row: 1 / span 2">乾燥機</div>`;
   days.forEach((d, i) => {
     const dt = D.parse(d), first = i === 0 || dt.getDate() === 1;
     h += `<div class="kp-dh ${off(d) ? 'off' : ''} ${d === today ? 'today' : ''}" style="grid-column:${i + 2};grid-row:1">${first ? `<small>${dt.getMonth() + 1}月</small>` : ''}${dt.getDate()}</div>` +
-      `<div class="kp-wd ${off(d) ? 'off' : ''} ${d === today ? 'today' : ''}" style="grid-column:${i + 2};grid-row:2">${D.wd(d)}</div>`;
+      `<div class="kp-wd ${off(d) ? 'off' : ''} ${D.isSun(d) ? 'sun' : ''} ${d === today ? 'today' : ''}" style="grid-column:${i + 2};grid-row:2">${D.wd(d)}</div>`;
   });
   let row = 3;
   for (const g of KP_GROUPS) {
-    h += `<div class="kp-group" style="grid-column:1;grid-row:${row}">${esc(g.name)}</div><div class="kp-group-fill" style="grid-column: 2 / span ${N};grid-row:${row}"></div>`;
-    row++;
-    for (const k of g.kilns) {
+    // 場所の名前は帯にせず号機の名前に添える（帯で表が切れて見えるため・2026-12-24 専務）
+    g.kilns.forEach((k, gi) => {
+      const top = gi === 0 ? 'gtop' : '';   // 場所の変わり目は少し太い線
       const list = KP.plans.filter(p => p.kiln === k).sort((a, b) => a.date_from.localeCompare(b.date_from));
       // 重なるバーは段を分ける
       const tracks = [];
@@ -81,23 +81,26 @@ function kpDraw() {
       }
       const nt = Math.max(1, tracks.length), sec = k.includes('セカンド');
       const span = `grid-row:${row} / span ${nt}`;
-      h += `<div class="kp-kiln ${sec ? 'sec' : ''}" style="grid-column:1;${span}">${esc(k)}</div>`;
-      days.forEach((d, i) => { h += `<div class="kp-cell ${off(d) ? 'off' : ''} ${d === today ? 'today' : ''} ${sec ? 'sec' : ''}" data-kiln="${esc(k)}" data-day="${d}" style="grid-column:${i + 2};${span}"></div>`; });
+      h += `<div class="kp-kiln ${sec ? 'sec' : ''} ${top}" style="grid-column:1;${span}">${esc(k)}${sec || g.name.startsWith(k) ? '' : `<small>${esc(g.name)}</small>`}</div>`;
+      days.forEach((d, i) => { h += `<div class="kp-cell ${off(d) ? 'off' : ''} ${d === today ? 'today' : ''} ${sec ? 'sec' : ''} ${top}" data-kiln="${esc(k)}" data-day="${d}" style="grid-column:${i + 2};${span}"></div>`; });
       for (const p of list) {
         const a = Math.max(0, D.diff(KP.from, p.date_from)), z = Math.min(N, D.diff(KP.from, p.date_to));   // z＝出庫日（含まない）
         if (z <= a) continue;
         const cutL = p.date_from < KP.from, cutR = p.date_to > D.add(KP.from, N);
-        const lines = (p.body || '').split('\n');
+        const lines = (p.body || '').split('\n').filter((l, i) => i === 0 || l.trim());
+        // 中身に「12/26出」と書いてあれば、右下の出庫日は重ねて出さない
+        const dated = !sec && new RegExp('(^|[^0-9])' + D.md(p.date_to) + '[^0-9]{0,2}出').test(p.body || '');
         h += `<button class="kp-bar ${sec ? 'sec' : ''} ${cutL ? 'cl' : ''} ${cutR ? 'cr' : ''} ${kpEnded(p) ? 'ended' : ''}" data-plan="${esc(p.id)}" title="${esc(p.body)}" ` +
           `style="grid-column:${a + 2} / ${z + 2};grid-row:${row + p._t};background:${KP_COLORS[p.color] || '#fff'}">` +
           `<span class="kp-b1">${esc(lines[0] || '（中身なし）')}${p.done ? ' <i class="kp-done">済</i>' : ''}</span>` +
-          (sec ? '' : lines.slice(1, 3).map(l => `<span class="kp-bl">${esc(l)}</span>`).join('')) +
+          (sec ? '' : lines.slice(1).map(l => `<span class="kp-bl">${esc(l)}</span>`).join('')) +
           ((p.meisai || []).length && !sec ? `<span class="kp-lots">${p.meisai.length}ロット${p.output_at ? '<i class="kp-outdone">出力済</i>' : ''}${kpNeedShougo(p) ? '<i class="kp-need">照合まだ</i>' : ''}</span>` : '') +
           (p.idou_sumi ? `<span class="kp-idou">出後の移動先済</span>` : '') +
-          `<span class="kp-out">${D.md(p.date_to)}出</span>${cutR || kpEnded(p) ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
+          (dated ? (kpEnded(p) ? '<span class="kp-out">出庫済</span>' : '') : `<span class="kp-out">${D.md(p.date_to)}出${kpEnded(p) ? '・出庫済' : ''}</span>`) +
+          `${cutR || kpEnded(p) ? '' : '<span class="kp-grip" title="右へ・左へ引いて日数を変える"></span>'}</button>`;
       }
       row += nt;
-    }
+    });
   }
   h += '</div></div>';
   box.innerHTML = tools + h + (Store.remote ? '' : '<p class="kp-hint" style="color:var(--cream)">試作モード：見本の予定です（保存されません）</p>');
